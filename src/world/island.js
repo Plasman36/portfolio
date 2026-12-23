@@ -393,7 +393,8 @@ export class Island {
   }
 
   update(dt, time) {
-    this.t += dt;
+    // springs need small steps, but the rise itself keeps real time so slow machines don't wait for it
+    this.t += this.state === 'rising' ? this.ctx.wall : dt;
     if (this.state === 'down') return;
     const { ctx } = this;
     for (const c of this.chunks.values()) {

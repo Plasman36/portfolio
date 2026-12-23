@@ -212,8 +212,9 @@ async function boot() {
   let slow = 0;
   let count = 0;
 
-  function step(dt, ms) {
+  function step(dt, ms, wall = dt) {
     time += dt;
+    ctx.wall = wall;
     U.uTime.value = reduced ? 0 : time;
     scroll.update(ms);
     const u = scroll.u;
@@ -249,7 +250,7 @@ async function boot() {
     const raw = (ms - last) / 1000 || 0.016;
     last = ms;
     if (stage.width !== innerWidth || Math.abs(stage.height - innerHeight) > 90) layout();
-    step(Math.min(0.05, raw), ms);
+    step(Math.min(0.05, raw), ms, Math.min(0.25, raw));
     stage.render();
     // trade sharpness for speed on slower machines
     if (raw < 0.4) {
