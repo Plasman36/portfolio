@@ -1,15 +1,11 @@
-import * as THREE from 'three';
-import { Vox, glow, voxGeometry } from '../voxel/vox.js';
+import * as THREE from '../core/three.js';
+import { Shape, Vox, glow } from '../voxel/vox.js';
 import { cloud } from '../voxel/kit.js';
-import { MAT } from '../core/materials.js';
+import { Batch, Part } from '../core/batch.js';
 import { Spring, clamp, damp, ease, turn } from '../core/utils.js';
 
 const S = 0.1;
-const part = (vox, at = [0, 0, 0], s = S) => {
-  const m = new THREE.Mesh(voxGeometry(vox, { s, at, jitter: 0.03 }), MAT.vox);
-  m.castShadow = m.receiveShadow = true;
-  return m;
-};
+const part = (vox, at = [0, 0, 0]) => new Part(new Shape(vox, { s: S, at, jitter: 0.03 }));
 const INK = 0x1c2440;
 const eye = (v, x, y, z) => v.set(x, y, z, INK);
 
@@ -243,13 +239,14 @@ export class Creatures {
     this.world = world;
     this.all = [];
     this.line = [];
+    this.root = new THREE.Group();
     world.islands.forEach((isl, i) => {
       const kind = KINDS[i];
       const m = MODELS[kind]();
       const g = new THREE.Group();
       g.add(m.g);
       g.visible = false;
-      ctx.stage.scene.add(g);
+      this.root.add(g);
       const c = {
         i, kind, isl, g, m, name: names[i], creature: true, label: names[i],
         x: 0, z: 0, y: 0, base: 0, air: 0, vy: 0, a: 0.3, hopT: 0, hopD: 0, move: 0,
@@ -264,21 +261,21 @@ export class Creatures {
       };
       this.all.push(c);
     });
-    const pg = [1, 2].map((s) => voxGeometry(cloud(s, 5), { s: 0.16, at: [0, 3, 0], jitter: 0.01 }));
+    const pg = [1, 2].map((s) => new Shape(cloud(s, 5), { s: 0.16, at: [0, 3, 0], jitter: 0.01, iso: true }));
     this.puffs = Array.from({ length: 16 }, (_, i) => {
-      const m = new THREE.Mesh(pg[i % 2], MAT.vox);
+      const m = new Part(pg[i % 2], { casts: false });
       m.visible = false;
-      m.receiveShadow = true;
-      ctx.stage.scene.add(m);
+      this.root.add(m);
       return { m, t: 9 };
     });
     this.pi = 0;
+    this.batch = new Batch(ctx.stage, this.root);
   }
 
   /** Put every creature back on its own island. */
   place() {
     for (const c of this.all) {
-      if (c.awake) continue;
+      if (c.awake || !c.isl.nest) continue;
       const [x, z] = c.isl.nest;
       c.x = c.isl.group.position.x + x;
       c.z = c.isl.group.position.z + z;
@@ -336,7 +333,10 @@ export class Creatures {
     if (p.seen && !p.away) {
       if (!p.overUi) lead.copy(p.point);
       else if (Math.hypot(lead.x - f.x, lead.z - f.z) > 14) lead.set(f.x, 0, f.z + 4);
-    } else if (c0) lead.set(c0.isl.group.position.x + c0.isl.nest[0], 0, c0.isl.group.position.z + c0.isl.nest[1]);
+    } else if (c0) {
+      const [x, z] = c0.isl.nest || [0, 0]; // (none until the island is built)
+      lead.set(c0.isl.group.position.x + x, 0, c0.isl.group.position.z + z);
+    }
 
     let px = lead.x;
     let pz = lead.z;
@@ -480,14 +480,6 @@ export class Creatures {
     c.air = air + arc;
     m.pose(this.ctx.reduced ? 0 : time + c.seed, c.move, c);
     c.air = air;
-  }
-
-  /** Model only, for the pictures in the menu. */
-  portrait(i) {
-    const m = MODELS[KINDS[i]]();
-    m.pose(0.35, 0, { air: 0 });
-    m.g.rotation.y = -0.25;
-    return m.g;
   }
 }
 const _t = new THREE.Vector3();

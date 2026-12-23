@@ -1,6 +1,5 @@
-import * as THREE from 'three';
+import * as THREE from './three.js';
 import { CELL } from '../world/island.js';
-import { MAT } from './materials.js';
 
 const _o = new THREE.Vector3();
 
@@ -139,9 +138,7 @@ export class Pointer {
 }
 
 function swap(obj, on) {
-  obj.traverse((m) => {
-    if (m.material === (on ? MAT.vox : MAT.hi)) m.material = on ? MAT.hi : MAT.vox;
-  });
+  obj.traverse((m) => (m.hi = on));
 }
 
 function slab(ox, oy, oz, d, a, b) {

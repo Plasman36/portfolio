@@ -1,6 +1,7 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow } from '../voxel/vox.js';
+import { Lines } from '../core/batch.js';
 import { rock, crate, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { damp, hash, noise } from '../core/utils.js';
@@ -12,7 +13,7 @@ const GREY = 0x6d7896;
 const ORANGE = 0xff7a3d;
 
 /** Moon base: the gunner drone on its launch pad, with every part I worked on around it. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'ascension', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -60,6 +61,7 @@ export function build(ctx, index) {
     soil: strata([[2, 0xb1bad4, 0xa6b0cc], [4, 0x8a95b8, 0x7f8aad], [30, 0x5f6a92, 0x566188]], (s) => (s > 0.985 ? glow(0x66e3ff, 11) : 0xc9d1e4), 0.05),
     lip: 0.15,
   });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, ['Ascension', 'Robotics'], { x: L.title[0], z: L.title[1], s: P ? 0.122 : 0.113, depth: 4, face: glow(0xffffff, 3), side: ORANGE, tilt: -0.24, tall: 1.18, gap: P ? 1.8 : 1.45, delay: 0.1 });
   sign(isl, 'Present', P ? -6.8 : -3.4, P ? -4.8 : -8.0, { wood: 0x3b4666, frame: INK, face: glow(0xffc93c, 8), s: 0.082 });
@@ -69,6 +71,7 @@ export function build(ctx, index) {
   indexer(isl, ctx, ...L.idx);
   netStand(isl, ctx, ...L.net);
 
+  yield;
   // ---- base clutter --------------------------------------------------------------------
   const spots = P
     ? { dish: [8.6, -4.6], tank: [-8.8, 0.4], rocket: [8.4, -9.4], crate: [8.6, 1.4] }
@@ -87,14 +90,14 @@ export function build(ctx, index) {
   const free = (x, z) =>
     rim(x, z) < 0.92 && !inPad(x, z, 5.9) && !(z > L.title[1] - 1.2 && z < L.title[1] + 4.4 && x > L.title[0] - 1) &&
     !(Math.abs(x - L.idx[0]) < 2.6 && Math.abs(z - L.idx[1]) < 2) && !(Math.abs(x - L.net[0]) < 2.6 && Math.abs(z - L.net[1]) < 3.4) && !(Math.abs(z - L.hop[1]) < 1.3 && x < 5);
+  yield;
   scatter(isl, 130, 33, P ? 29 : 20, free, (x, z, i, r) => {
     if (r < 0.42) isl.put(rock(i, 1.4 + r * 4, [0xb9c2da, 0xacb6d1, 0xc6cee2]), x, z);
     else if (r < 0.56) isl.put(crystal(i), x, z);
     else if (r < 0.62) isl.put(beacon(0x66e3ff, 3), x, z);
   });
-  isl.shots = { drone: { x: px, y: 2.4, z: pz, span: 10.5 } };
   isl.nest = P ? [4.2, 11.8] : [-0.9, 3.4];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 // ---- the drone ---------------------------------------------------------------------------
@@ -240,8 +243,8 @@ function indexer(isl, ctx, x, z) {
     }
   const w = isl.mesh(wheel, { s: 0.125 });
   isl.stand(w, x - 0.375, z, { y: 0.55 });
-  const ballGeo = isl.mesh(new Vox().ball(0, 0, 0, 1.7, 1.7, 1.7, 0xffb52e), { s: 0.125 }).geometry;
-  const mk = () => isl.mesh(ballGeo);
+  const pellet = isl.mesh(new Vox().ball(0, 0, 0, 1.7, 1.7, 1.7, 0xffb52e), { s: 0.125 }).shape;
+  const mk = () => isl.mesh(pellet);
   const col = Array.from({ length: 4 }, mk);
   const roll = Array.from({ length: 4 }, mk);
   for (const b of [...col, ...roll]) isl.chunkAt(x, z).obj.add(b);
@@ -282,10 +285,7 @@ function netStand(isl, ctx, x, z) {
   const nx = 13;
   const ny = 11;
   const pos = new Float32Array((nx * (ny - 1) + ny * (nx - 1)) * 6);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const net = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff }));
-  net.frustumCulled = false;
+  const net = new Lines(pos, 0xffffff);
   isl.stand(net, x, zn, { y: 0.16 });
   const pt = (i, j, d) => {
     const u = i / (nx - 1);
@@ -302,7 +302,7 @@ function netStand(isl, ctx, x, z) {
     };
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny - 1; j++) seg(pt(i, j, d), pt(i, j + 1, d));
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx - 1; i++) seg(pt(i, j, d), pt(i + 1, j, d));
-    geo.attributes.position.needsUpdate = true;
+    net.fresh = true;
   };
   draw(0);
   const gunV = new Vox().box(-3, 0, -3, 6, 2, 7, INK).box(-1, 2, -1, 2, 4, 3, GREY).cyl('z', 0, 7, -8, 11, 2.2, (a, b, c) => (c < -6 ? ORANGE : 0x46527a), 1).box(-2, 5, 1, 4, 4, 3, GREY);

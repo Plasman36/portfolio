@@ -1,8 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { YAW, PITCH } from '../core/stage.js';
-import { voxGeometry } from '../voxel/vox.js';
+import { Shape } from '../voxel/vox.js';
 import { cloud } from '../voxel/kit.js';
-import { MAT } from '../core/materials.js';
+import { Batch, Part } from '../core/batch.js';
 import { Spring, clamp, hash, lerp } from '../core/utils.js';
 
 const TAN = Math.tan(YAW);
@@ -15,11 +15,9 @@ export class World {
   constructor(ctx, islands) {
     this.ctx = ctx;
     this.islands = islands;
-    this.root = new THREE.Group();
-    ctx.stage.scene.add(this.root);
-    for (const i of islands) this.root.add(i.group);
     this.focus = [];
     this.steps = [];
+    this.paths = []; // stepping stones, one batch per gap
     this.buildClouds();
   }
 
@@ -64,8 +62,9 @@ export class World {
   }
 
   placeSteps() {
-    for (const s of this.steps) s.mesh.removeFromParent();
+    for (const p of this.paths) p.dispose();
     this.steps = [];
+    this.paths = [];
     for (let k = 0; k < this.islands.length - 1; k++) {
       const a = this.islands[k];
       const b = this.islands[k + 1];
@@ -73,34 +72,41 @@ export class World {
       const q = [b.def.entry[0] + b.group.position.x, b.def.entry[1] + b.group.position.z];
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const n = Math.max(1, Math.min(16, Math.round(len / 2.1) - 1));
+      const root = new THREE.Group();
+      const shapes = (b.stones ??= [0, 1, 2].map((s) => new Shape(b.def.step(s), { s: 0.25, jitter: 0.06, iso: true })));
       for (let i = 1; i <= n; i++) {
         const t = i / (n + 1);
         const side = Math.sin(t * Math.PI) * 1.3 * (k % 2 ? 1 : -1);
         const x = lerp(p[0], q[0], t) + side + (hash(i, k, 4) - 0.5) * 0.5;
         const z = lerp(p[1], q[1], t);
-        const g = (b.stepGeo ??= [0, 1, 2].map((s) => voxGeometry(b.def.step(s), { s: 0.25, at: [0, 0, 0], jitter: 0.06 })));
-        const mesh = new THREE.Mesh(g[i % 3], MAT.vox);
-        mesh.castShadow = mesh.receiveShadow = true;
+        const mesh = new Part(shapes[i % 3]);
         mesh.position.set(x, -40, z);
         mesh.rotation.y = (hash(i, k, 6) - 0.5) * 0.4;
         mesh.visible = false;
-        this.root.add(mesh);
+        root.add(mesh);
         this.steps.push({ mesh, x, z, k, i, t: -1, k2: new Spring(0, 160, 8), seed: hash(i, k) * 9 });
       }
+      const path = new Batch(this.ctx.stage, root);
+      path.mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      path.reach = Math.abs(p[1] - q[1]) / 2 + 4;
+      this.paths.push(path);
     }
   }
 
   buildClouds() {
     this.clouds = [];
-    const g = [1, 2, 3].map((s) => voxGeometry(cloud(s, 9 + s * 2), { s: 0.42, jitter: 0.01 }));
+    const shapes = [1, 2, 3].map((s) => new Shape(cloud(s, 9 + s * 2), { s: 0.42, jitter: 0.01, iso: true }));
     const n = this.ctx.stage.quality === 'low' ? 8 : 16;
+    const root = new THREE.Group();
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(g[i % 3], MAT.vox);
-      m.frustumCulled = false;
+      const m = new Part(shapes[i % 3], { casts: false, receives: false });
       const far = hash(i, 5);
-      this.root.add(m);
+      root.add(m);
       this.clouds.push({ m, a: hash(i, 1) * 80, b: hash(i, 2) * 60, far, v: 0.25 + hash(i, 3) * 0.4, s: 0.45 + (1 - far) * 0.65 });
     }
+    this.sky = new Batch(this.ctx.stage, root);
+    this.sky.seen = true;
+    this.sky.casts = false;
   }
 
   moodAt(u) {
@@ -124,14 +130,25 @@ export class World {
       // on phones an island also counts as here while the text docked under it is on screen
       const tail = this.portrait ? isl.tail : 0;
       const near = down < reach && down > -reach - 4 - tail;
-      isl.group.visible = near || isl.state === 'rising';
+      const live = near || isl.state === 'rising';
       isl.near = near;
-      if (isl.state === 'down' && this.live && down < halfH + 6.5 && down > -halfH - 12 - tail) {
+      if (isl.state === 'down' && this.live && down < halfH + 6.5 && down > -halfH - 12 - tail && this.ctx.need(k)) {
         isl.rise({ depth: (halfH + Math.max(0, down)) / RISE * 0.95 + 14, instant: this.ctx.reduced });
         this.raiseSteps(k - 1);
         this.ctx.onRise?.(isl);
       }
-      if (isl.group.visible) isl.update(dt, time);
+      if (live) isl.update(dt, time);
+      if (!isl.built) continue;
+      // draw it only while some of it is on screen (props reach up, rock hangs down)
+      const e = (isl.reach ??= isl.extent(stage.upv));
+      isl.batch.seen = isl.state === 'rising' || (live && isl.state !== 'down' && down - e.up - 7 < halfH && down + e.down + 9 > -halfH);
+      isl.batch.moving = isl.moving;
+    }
+    for (const p of this.paths) {
+      const down = -((p.mid[0] - f.x) * stage.upv.x + (p.mid[1] - f.z) * stage.upv.z);
+      p.seen = Math.abs(down) < halfH + p.reach * GROUND + 2;
+      // build the stones once they are wanted
+      if (p.seen && !p.on) for (const _ of p.build());
     }
     for (const s of this.steps) {
       if (s.t < 0) continue;

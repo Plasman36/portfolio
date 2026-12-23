@@ -16,14 +16,14 @@ export const SITE = {
 
 /**
  * Photos in the carousel on the first island. They are pictures of the site's own models for now.
- * To use a real photo, put it in /public/gallery and set src, for example './gallery/drone.jpg'.
+ * To use a real photo, put it in /public/gallery and point src at it. It is cropped to 4:3.
  */
 export const GALLERY = [
-  { shot: 'drone', src: '', caption: 'Gunner drone' },
-  { shot: 'hand', src: '', caption: 'Bionic hand' },
-  { shot: 'arena', src: '', caption: 'Duck Game AI' },
-  { shot: 'printer', src: '', caption: '5-axis printer' },
-  { shot: 'jig', src: '', caption: 'Welding jig' },
+  { src: './gallery/drone.webp', caption: 'Gunner drone' },
+  { src: './gallery/hand.webp', caption: 'Bionic hand' },
+  { src: './gallery/arena.webp', caption: 'Duck Game AI' },
+  { src: './gallery/printer.webp', caption: '5-axis printer' },
+  { src: './gallery/jig.webp', caption: 'Welding jig' },
 ];
 
 /**

@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import '@fontsource-variable/rubik/wght.css';
 import './ui/styles.css';
 import './ui/cv.css';
@@ -6,7 +5,8 @@ import { Stage } from './core/stage.js';
 import { Scroll } from './core/scroll.js';
 import { Audio } from './core/audio.js';
 import { Pointer } from './core/pointer.js';
-import { MAT, U, flat } from './core/materials.js';
+import { Group } from './core/three.js';
+import { Batch, cube } from './core/batch.js';
 import { Spring, clamp, damp, lerp } from './core/utils.js';
 import { World } from './world/world.js';
 import { Particles } from './world/particles.js';
@@ -18,8 +18,6 @@ import { GALLERY, ISLANDS } from './content.js';
 const root = document.documentElement;
 const Q = new URLSearchParams(location.search);
 const reduced = root.classList.contains('is-reduced');
-const small = Math.min(screen.width, screen.height) < 700;
-const quality = Q.get('q') || (small || (navigator.hardwareConcurrency || 4) <= 4 ? 'mid' : 'high');
 const plain = './resume.html';
 
 boot().catch((e) => {
@@ -30,72 +28,64 @@ boot().catch((e) => {
 
 async function boot() {
   history.scrollRestoration = 'manual';
-  const ctx = { reduced, quality };
-  const stage = (ctx.stage = new Stage(document.getElementById('gl'), { quality, dpr: +Q.get('dpr') || 0 }));
+  let font = document.fonts.load('1em "Rubik Variable"').then(() => (font = null), () => {});
+  const ctx = { reduced, quality: window.start.quality };
+  const stage = (ctx.stage = new Stage(window.start));
   const audio = (ctx.audio = new Audio());
-  const particles = (ctx.particles = new Particles(stage.scene));
+  const particles = (ctx.particles = stage.bits = new Particles(stage));
   const wide = !stage.portrait;
   ctx.burst = (isl, x, y, z, n, color, opts) => {
     if (reduced || !isl.near) return;
     const p = isl.group.position;
     particles.burst(p.x + x, y, p.z + z, n, color, opts);
   };
+  const at = +Q.get('p') || Math.max(0, ISLANDS.findIndex((d) => `#${d.id}` === location.hash));
 
-  // ---- build, one island per frame so the loading blocks can fill in -------------------
-  const blocks = [...document.querySelectorAll('#load li')];
-  const breathe = () => new Promise((r) => setTimeout(r));
-  const islands = [];
-  const built = [];
-  for (const [i, b] of BUILDERS.entries()) {
-    await breathe();
-    const t0 = performance.now();
-    islands.push(b.build(ctx, i));
-    built.push(Math.round(performance.now() - t0));
-    blocks[i]?.classList.add('is-on');
-  }
-  await breathe();
-
+  // ---- build ---------------------------------------------------------------------------
+  // Everything is built in short turns by the generators in `jobs`. Each island first says
+  // where it wants to be. The one in view is then finished before anything is shown, and the
+  // others a little at a time between frames, faster when one of them is in view already.
+  const jobs = BUILDERS.map((b, i) => b.build(ctx, i));
+  const islands = jobs.map((j) => j.next().value);
   const world = (ctx.world = new World(ctx, islands));
   const scroll = (ctx.scroll = new Scroll(document.getElementById('track'), { smooth: !reduced }));
   const pointer = (ctx.pointer = new Pointer(ctx, world));
   const hud = (ctx.hud = new Hud(ctx, (i) => scroll.go(i)));
   const beasts = (ctx.creatures = new Creatures(ctx, world, ISLANDS.map((d) => d.creature)));
-
-  // ---- pictures ----------------------------------------------------------------------
-  world.root.visible = true;
-  islands.forEach((isl, i) => {
-    const g = beasts.portrait(i);
-    g.position.set(900, 0, 900);
-    stage.scene.add(g);
-    hud.setPortrait(i, stage.shoot({ x: 900, y: 0.55, z: 900, span: 1.9, w: 96, h: 96, mood: isl.def.mood, show: [g] }));
-    g.removeFromParent();
+  const marks = pointerMarks();
+  const extras = new Batch(stage, marks.root);
+  extras.casts = false;
+  const always = [world.sky, beasts.batch, extras].map((b) => {
+    b.seen = true;
+    return jobs.push(b.build()) - 1;
   });
-  const home = islands[0];
-  if (home.carousel) {
-    hud.linkCarousel(home.carousel);
-    GALLERY.forEach((it, i) => {
-      const put = (img) => {
-        const t = new THREE.CanvasTexture(img);
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
-        home.carousel.setPicture(i, t);
-      };
-      if (it.src) {
-        const im = new Image();
-        im.onload = () => put(cover(im, 832, 624));
-        im.src = it.src;
-        return;
+  const work = (i, until = Infinity) => {
+    while (jobs[i]) {
+      if (jobs[i].next().done) {
+        jobs[i] = null;
+        if (islands[i]) finished(i);
       }
-      const isl = islands.find((s) => s.shots?.[it.shot]);
-      if (!isl) return;
-      const s = isl.shots[it.shot];
-      for (const o of islands) o.group.visible = o === isl;
-      isl.expose(true);
-      put(stage.shoot({ x: isl.group.position.x + s.x, y: s.y, z: isl.group.position.z + s.z, span: s.span, w: 832, h: 624, mood: isl.def.mood, show: [world.root] }));
-      isl.expose(false);
-    });
-  }
-  for (const c of world.clouds) c.m.visible = true;
+      if (performance.now() > until) return;
+    }
+  };
+  let wanted = false;
+  /** Is island i finished? If not, it is now in a hurry. */
+  ctx.need = (i) => {
+    if (!jobs[i]) return true;
+    wanted = true;
+    return false;
+  };
+  const finished = (i) => {
+    list();
+    beasts.place();
+    if (world.live) hud.layout(world, [i]);
+    if (i === 0) hud.linkCarousel(islands[0].carousel);
+  };
+  // nearest things first: whatever is hidden behind them is then skipped
+  const list = () => {
+    const ground = islands.filter((isl) => isl.built).map((isl) => isl.batch);
+    stage.batches = [beasts.batch, ...ground, ...world.paths, extras, world.sky];
+  };
 
   // ---- layout ------------------------------------------------------------------------
   function layout() {
@@ -105,7 +95,8 @@ async function boot() {
       location.reload();
       return;
     }
-    hud.layout(world);
+    document.documentElement.style.setProperty('--u', `${stage.ppu.toFixed(2)}px`);
+    if (world.live) hud.layout(world, islands.keys());
     const gaps = [];
     const shifts = [];
     if (wide) islands.forEach(() => gaps.push(24));
@@ -127,6 +118,7 @@ async function boot() {
       for (let i = 0; i < size.length - 1; i++) gaps.push(size[i].all - size[i].rest + size[i + 1].rest);
     }
     world.layout(gaps, shifts, !wide);
+    list();
     beasts.place();
     const stops = [0];
     for (let i = 0; i < islands.length - 1; i++) stops.push(stops[i] + gaps[i] * stage.ppu);
@@ -134,21 +126,18 @@ async function boot() {
     const u = scroll.setStops(stops);
     scroll.go(u, { now: true });
   }
-  const at = +Q.get('p') || Math.max(0, ISLANDS.findIndex((d) => `#${d.id}` === location.hash));
   scroll.u = at;
   layout();
   scroll.go(at, { now: true });
+  let stale = false;
+  addEventListener('resize', () => (stale = true));
   addEventListener('hashchange', () => {
     const i = ISLANDS.findIndex((d) => `#${d.id}` === location.hash);
     if (i >= 0) scroll.go(i);
   });
 
   // ---- pointer feedback --------------------------------------------------------------
-  const corners = brackets();
-  stage.scene.add(corners.g);
-  const tile = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5).rotateX(-Math.PI / 2), flat(0xffffff, { transparent: true, opacity: 0.38, depthWrite: false }));
-  tile.visible = false;
-  stage.scene.add(tile);
+  const { corners, tile } = marks;
 
   const partHot = (i, k) => islands[i]?.hots.find((h) => h.part === k);
   let dwell = 0;
@@ -216,7 +205,7 @@ async function boot() {
   function step(dt, ms, wall = dt) {
     time += dt;
     ctx.wall = wall;
-    U.uTime.value = reduced ? 0 : time;
+    stage.time = reduced ? 0 : time;
     scroll.update(ms);
     const u = scroll.u;
     const [x, z] = world.at(u);
@@ -231,7 +220,7 @@ async function boot() {
     pointer.cast();
     audio.pan = clamp((pointer.x / stage.width - 0.5) * 1.1, -0.6, 0.6);
     const h = pointer.hot;
-    U.uHi.value = damp(U.uHi.value, h ? 1 : 0, 10, dt);
+    stage.hi = damp(stage.hi, h ? 1 : 0, 10, dt);
     corners.show(h && !h.quiet && !h.creature ? h : null, dt);
     const g = pointer.onGround;
     tile.visible = !!g?.isl && !h && !g.wet && !pointer.touch && !pointer.overUi && !pointer.away;
@@ -240,6 +229,10 @@ async function boot() {
       tile.position.set(q.x + (Math.floor(g.lx * 2) + 0.5) / 2, g.h + 0.03, q.z + (Math.floor(g.lz * 2) + 0.5) / 2);
     }
     world.update(dt, time, u);
+    if (!asked && islands[0].built && islands[0].near) {
+      asked = true;
+      photos(islands[0].carousel);
+    }
     beasts.update(dt, time, here);
     particles.update(dt, time);
     hud.update(world);
@@ -250,7 +243,11 @@ async function boot() {
     requestAnimationFrame(frame);
     const raw = (ms - last) / 1000 || 0.016;
     last = ms;
-    if (stage.width !== innerWidth || Math.abs(stage.height - innerHeight) > 90) layout();
+    if (stale) {
+      // phones resize a little whenever the address bar slides away; ignore that
+      stale = false;
+      if (stage.width !== stage.canvas.clientWidth || Math.abs(stage.height - innerHeight) > 90) layout();
+    }
     step(Math.min(0.05, raw), ms, Math.min(0.25, raw));
     stage.render();
     // trade sharpness for speed on slower machines
@@ -261,14 +258,44 @@ async function boot() {
         count = 0;
       }
     }
+    // build the other islands in the gaps, nearest first
+    if (left && ++warm > 3) {
+      const i = order(here).find((k) => jobs[k]);
+      if (i === undefined) left = false;
+      else work(i, performance.now() + clamp(raw * 200, wanted ? 9 : 3, 40)); // more per frame when frames are few
+      wanted = false;
+    }
   }
+  let asked = false; // for the photos
+  let left = true;
+  let warm = 0;
+  const order = (u) => islands.map((_, k) => k).sort((a, b) => Math.abs(a - u - 0.1) - Math.abs(b - u - 0.1));
 
+  // ---- start ---------------------------------------------------------------------------
+  const blocks = [...document.querySelectorAll('#load li')];
+  const { port1, port2 } = new MessageChannel(); // like a timer of 0 ms, but without the browser's 4 ms minimum
+  const pause = () => new Promise((r) => ((port1.onmessage = r), port2.postMessage(0)));
+  for (const i of [at, ...always])
+    while (jobs[i]) {
+      work(i, performance.now() + 14);
+      blocks.shift()?.classList.add('is-on');
+      await pause();
+    }
+  // the shaders have been compiling in the background all this time
+  while (!stage.ready) await new Promise((r) => setTimeout(r, 2));
   world.live = true;
-  root.classList.remove('is-booting');
-  root.classList.add('is-ready');
-  requestAnimationFrame((ms) => {
-    last = ms;
-    frame(ms);
+  last = performance.now();
+  step(0.001, last);
+  stage.render();
+  document.body.prepend(stage.canvas);
+  root.classList.replace('is-booting', 'is-ready');
+  requestAnimationFrame(frame);
+  // the graphics card can drop the page (sleep, a driver update): start again, unless it keeps doing it
+  stage.canvas.addEventListener('webglcontextlost', () => (performance.now() > 8000 ? location.reload() : location.replace(plain)));
+  // the flat text joins in once there is a picture
+  setTimeout(() => {
+    hud.layout(world, islands.keys());
+    font?.then(layout); // text sizes change if the font was late
   });
 
   if (import.meta.env.DEV) {
@@ -278,25 +305,26 @@ async function boot() {
       stage.render();
     };
     const go = (i) => {
+      work(i);
       scroll.go(i, { now: true });
       ff(5);
     };
-    window.__p = { ctx, world, stage, scroll, islands, hud, beasts, pointer, ff, go, built, ready: performance.now(), THREE, MAT };
+    const __step = (dt) => step(dt, performance.now());
+    window.__p = { ctx, world, stage, scroll, islands, hud, beasts, pointer, ff, go, jobs, work, ready: performance.now(), __step };
   }
 }
 
-/** Four corner marks that frame whatever the pointer is on. */
-function brackets() {
-  const g = new THREE.Group();
-  const m = flat(0xffffff);
-  const box = new THREE.BoxGeometry(1, 1, 1);
+/** What the page draws under the pointer: four corner marks, and a tile on bare ground. */
+function pointerMarks() {
+  const root = new Group();
+  const g = new Group();
   const arms = [];
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const c = new THREE.Group();
-    const a = new THREE.Mesh(box, m);
+    const c = new Group();
+    const a = cube(0xffffff);
     a.scale.set(0.5, 0.1, 0.12);
     a.position.set(-sx * 0.19, 0, 0);
-    const b = new THREE.Mesh(box, m);
+    const b = cube(0xffffff);
     b.scale.set(0.12, 0.1, 0.5);
     b.position.set(0, 0, -sz * 0.19);
     c.add(a, b);
@@ -306,8 +334,11 @@ function brackets() {
   g.visible = false;
   const k = new Spring(0, 300, 15);
   k.to = 1;
-  return {
-    g,
+  const tile = cube(0xffffff, 0.38);
+  tile.scale.set(0.5, 0.0001, 0.5);
+  tile.visible = false;
+  root.add(g, tile);
+  const corners = {
     k,
     show(h, dt) {
       g.visible = !!h;
@@ -324,13 +355,23 @@ function brackets() {
       }
     },
   };
+  return { root, corners, tile };
 }
 
-function cover(im, w, h) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const s = Math.max(w / im.width, h / im.height);
-  c.getContext('2d').drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s);
-  return c;
+/** Load the carousel photos, cropped to 4:3, away from the main thread. */
+function photos(carousel) {
+  GALLERY.forEach(async (it, i) => {
+    try {
+      let im = await createImageBitmap(await (await fetch(it.src)).blob());
+      const { width: w, height: h } = im;
+      const s = Math.min(w / 4, h / 3);
+      if (w > 1000 || Math.abs(w / h - 4 / 3) > 0.01) {
+        const size = Math.min(208, s);
+        im = await createImageBitmap(im, (w - s * 4) / 2, (h - s * 3) / 2, s * 4, s * 3, { resizeWidth: size * 4, resizeHeight: size * 3, resizeQuality: 'high' });
+      }
+      carousel.setPicture(i, im);
+    } catch {
+      // a missing photo leaves its board plain
+    }
+  });
 }

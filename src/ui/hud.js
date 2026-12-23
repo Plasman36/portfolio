@@ -58,7 +58,7 @@ export class Hud {
   }
 
   buildIsle(d, i) {
-    const s = el('section', `isle isle--${d.id}`);
+    const s = el('section', `isle isle--${d.id}${this.ctx.stage.portrait ? '' : ' is-wait'}`);
     s.id = d.id;
     s.setAttribute('aria-labelledby', `${d.id}-h`);
     // the 3D lettering is a picture as far as assistive tech is concerned, so repeat it here
@@ -214,7 +214,7 @@ export class Hud {
 
   buildBar() {
     this.slots = ISLANDS.map((d, i) => {
-      const a = el('a', 'slot', `<span class="slot__pic"></span><span class="slot__name">${esc(d.nav)}</span>`);
+      const a = el('a', 'slot', `<span class="slot__pic" style="--i: ${i}"></span><span class="slot__name">${esc(d.nav)}</span>`);
       a.href = `#${d.id}`;
       a.dataset.note = i;
       a.setAttribute('aria-label', d.nav);
@@ -225,9 +225,6 @@ export class Hud {
       this.bar.append(a);
       return a;
     });
-  }
-  setPortrait(i, canvas) {
-    this.slots[i].querySelector('.slot__pic').append(canvas);
   }
   collect(i) {
     this.slots[i].classList.add('is-met');
@@ -265,10 +262,6 @@ export class Hud {
 
   buildResume() {
     const d = (this.dialog = document.getElementById('resume'));
-    d.innerHTML = `<div class="cv pix"><div class="cv__bar">
-        <a class="btn btn--main pix" href="./resume.html?print" target="_blank" rel="noopener">${icon.print}<span>Print or save</span></a>
-        <button class="btn btn--sq pix" type="button" aria-label="Close resume" data-close>${icon.close}</button>
-      </div><div class="cv__page" tabindex="0" data-lenis-prevent>${resumeHTML({ h: 2 })}</div></div>`;
     d.setAttribute('aria-label', 'Resume');
     d.addEventListener('click', (e) => {
       if (e.target === d || e.target.closest('[data-close]')) d.close();
@@ -278,11 +271,19 @@ export class Hud {
       this.ctx.audio.paper(0.4);
     });
   }
+  writeResume() {
+    if (this.dialog.firstChild) return;
+    this.dialog.innerHTML = `<div class="cv pix"><div class="cv__bar">
+        <a class="btn btn--main pix" href="./resume.html?print" target="_blank" rel="noopener">${icon.print}<span>Print or save</span></a>
+        <button class="btn btn--sq pix" type="button" aria-label="Close resume" data-close>${icon.close}</button>
+      </div><div class="cv__page" tabindex="0" data-lenis-prevent>${resumeHTML({ h: 2 })}</div></div>`;
+  }
   openResume() {
     if (SITE.resumeFile) {
       window.open(SITE.resumeFile, '_blank', 'noopener');
       return;
     }
+    this.writeResume();
     this.ctx.scroll.stop();
     this.ctx.audio.paper();
     this.dialog.showModal();
@@ -291,34 +292,42 @@ export class Hud {
 
   // ---- per frame ---------------------------------------------------------------------
 
-  /** Work out where each pinned element sits relative to its island. */
-  layout(world) {
+  /** Work out where the pinned elements of some islands sit relative to them. */
+  layout(world, which) {
     const { stage } = this.ctx;
     const k = stage.ppu;
-    document.documentElement.style.setProperty('--u', `${k.toFixed(2)}px`);
-    const floor = this.bar.offsetTop;
-    this.isles.forEach((isle, i) => {
-      const isl = world.islands[i];
-      if (!isl) return;
-      const pins = isl.def.pins || {};
-      for (const it of isle.items) {
-        const a = pins[it.key];
+    const all = [];
+    // first change widths, then measure everything, then place it: the page is laid out once
+    for (const i of which) {
+      const { def, built } = world.islands[i];
+      // on wide screens an island's text waits until the island is there
+      if (!built && !stage.portrait) continue;
+      this.isles[i].s.classList.remove('is-wait');
+      for (const it of this.isles[i].items) {
+        const a = def.pins?.[it.key];
         it.node.classList.toggle('is-off', !stage.portrait && !a);
         if (stage.portrait || !a) continue;
-        const x = (a.x * stage.right.x + a.z * stage.right.z) * k;
-        const y = -(a.x * stage.upv.x + (a.y || 0) * stage.upv.y + a.z * stage.upv.z) * k;
         it.node.style.setProperty('--w', a.w ? `${(a.w * k).toFixed(1)}px` : '');
         it.node.dataset.at = a.at || 'tl';
-        // a panel never slides under the island bar, whatever the window size
-        const f = isl.def.focus;
-        const rest = stage.height / 2 + (f[0] * stage.upv.x + f[1] * stage.upv.z) * k;
-        const over = a.at ? 0 : Math.max(0, rest + y + it.node.offsetHeight + 20 - floor);
-        it.over = over;
-        it.node.style.top = `${(y - over).toFixed(1)}px`;
-        const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + it.node.offsetWidth + 14 - stage.width;
-        it.node.style.left = `${(x - (a.at ? 0 : Math.max(0, side))).toFixed(1)}px`;
+        all.push({ it, a, f: def.focus });
       }
-    });
+    }
+    if (!all.length) return;
+    const floor = this.bar.offsetTop;
+    for (const o of all) {
+      o.w = o.it.node.offsetWidth;
+      o.h = o.it.node.offsetHeight;
+    }
+    for (const { it, a, f, w, h } of all) {
+      const x = (a.x * stage.right.x + a.z * stage.right.z) * k;
+      const y = -(a.x * stage.upv.x + (a.y || 0) * stage.upv.y + a.z * stage.upv.z) * k;
+      // a panel never slides under the island bar, whatever the window size
+      const rest = stage.height / 2 + (f[0] * stage.upv.x + f[1] * stage.upv.z) * k;
+      const over = a.at ? 0 : Math.max(0, rest + y + h + 20 - floor);
+      it.node.style.top = `${(y - over).toFixed(1)}px`;
+      const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + w + 14 - stage.width;
+      it.node.style.left = `${(x - (a.at ? 0 : Math.max(0, side))).toFixed(1)}px`;
+    }
   }
 
   update(world) {
@@ -333,10 +342,9 @@ export class Hud {
       }
       if (!isl.near) return;
       const p = stage.project(isl.group.position, _p);
-      if (stage.portrait) {
-        // docked under the island, full width
-        isle.s.style.transform = `translate3d(0, ${(p.y + isl.dock * stage.ppu).toFixed(1)}px, 0)`;
-      } else isle.s.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+      // on phones it is docked under the island, full width
+      const to = stage.portrait ? `translate3d(0, ${(p.y + isl.dock * stage.ppu).toFixed(1)}px, 0)` : `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+      if (to !== isle.to) isle.s.style.transform = isle.to = to;
     });
     if (this.tipOn) {
       const { x, y } = this.ctx.pointer;

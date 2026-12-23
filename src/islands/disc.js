@@ -1,9 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow } from '../voxel/vox.js';
 import { barrel, crate, rock, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { liquid } from '../core/materials.js';
 import { damp, hash, noise } from '../core/utils.js';
 import { hazard, pipe, scatter, strata } from './common.js';
 
@@ -16,7 +15,7 @@ const RED = 0xe8483f;
 const HOT = 0xff8a2a;
 
 /** Volcanic foundry with the four pieces of hardware from DISC Alloys. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'disc', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -65,7 +64,8 @@ export function build(ctx, index) {
     soil: strata([[2, 0x5d5070, 0x554867], [4, 0x4b4058, 0x443951], [30, 0x3b3249, 0x352c42]], (s) => (s > 0.965 ? glow(0xff6a2b, 10) : 0x6a5d78), 0.07),
     lip: 0.1,
   });
-  isl.fill(liquid({ deep: 0xff5a1f, shallow: 0xd93a12, light: 0xffd04a, foam: 0xffe28a, lava: true, glow: 0.85 }));
+  isl.fill({ deep: 0xff5a1f, shallow: 0xd93a12, light: 0xffd04a, foam: 0xffe28a, lava: true, glow: 0.85 });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, P ? ['DISC', 'Alloys'] : ['DISC Alloys'], { x: L.title[0], z: L.title[1], gap: 1.3, s: P ? 0.152 : 0.117, depth: 5, face: glow(0xffffff, 3), side: HOT, tilt: -0.24, tall: 1.25, delay: 0.1 });
 
@@ -74,6 +74,7 @@ export function build(ctx, index) {
   jig(isl, ctx, ...L.jig);
   tester(isl, ctx, ...L.test);
 
+  yield;
   // ---- foundry clutter -------------------------------------------------------------------
   const F = P ? { stack: [8.6, -7.4], anvil: [-7.4, 9.4], ingots: [7.6, 9.6], gas: [8.6, 0.4], crate: [-6.8, -0.6] } : { stack: [8.6, -7.6], anvil: [-0.6, 3.2], ingots: [7.8, 2.6], gas: [1.2, -1.6], crate: [14.8, 1.4] };
   chimney(isl, ctx, ...F.stack);
@@ -85,6 +86,7 @@ export function build(ctx, index) {
   isl.put(barrel(0x4a5a8a, 0xc6cee2), F.crate[0] + 0.2, F.crate[1] + 1.1, { solid: 0.4 });
   const free = (x, z) =>
     rim(x, z) < 0.93 && !pad(x, z) && !pad(x + 0.7, z) && !pad(x - 0.7, z) && polyDist(river, x, z) > 1.9 && !(z > L.title[1] - 1.2 && z < L.title[1] + 1.8 && x < L.title[0] + 18.6) && Object.values(F).every(([a, b]) => Math.hypot(x - a, z - b) > 1.7);
+  yield;
   scatter(isl, 170, L.rx * 2, L.rz * 2, free, (x, z, i, r) => {
     if (r < 0.4) isl.put(rock(i, 1.6 + r * 4, [0x5d5070, 0x54476a, 0x6a5d78]), x, z);
     else if (r < 0.54) isl.put(spike(i), x, z);
@@ -97,9 +99,8 @@ export function build(ctx, index) {
     const p = isl.group.position;
     ctx.particles.add({ x: p.x + q[0] + (Math.random() - 0.5) * 4, y: 0, z: p.z + q[1] + (Math.random() - 0.5) * 2, vy: 1.5 + Math.random(), size: 0.12, life: 2, g: -0.3, float: 0.6, color: [0xffc23a, 0xff8a2a][(Math.random() * 2) | 0] });
   });
-  isl.shots = { printer: { x: L.printer[0], y: 1.7, z: L.printer[1], span: 9.6 }, jig: { x: L.jig[0], y: 0.8, z: L.jig[1], span: 7 } };
   isl.nest = P ? [1.6, 7.2] : [-0.2, 5.4];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 /** Five axes: the head moves in x, y and z, the table tilts and turns. Coolant loops around it. */

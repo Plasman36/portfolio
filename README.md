@@ -13,7 +13,7 @@ A 3D portfolio made of eight floating islands, seen from above at a fixed angle.
 | Experience | Cherry blossom lake with rafts | Frog |
 | Contact | Snowy post office | Penguin |
 
-Everything on screen is built in code with three.js, and every sound is synthesized with the Web Audio API. There are no downloaded models, textures or sound files.
+Every model is built in code, block by block, and every sound is synthesized with the Web Audio API. The only pictures are the carousel photos and the island bar icons.
 
 ## Run it
 
@@ -42,7 +42,7 @@ Every push to `main` runs `.github/workflows/pages.yml`, which builds the site a
 All text lives in `src/content.js`.
 
 - **Skill levels:** `SKILLS[].items[].level`, from 0 to 10. The current numbers are starting guesses.
-- **Carousel photos:** put pictures in `public/gallery/` and set `src` in `GALLERY`, for example `'./gallery/drone.jpg'`. While `src` is empty, the card shows a picture of the matching model on the site. Pictures are cropped to 4:3.
+- **Carousel photos:** put pictures in `public/gallery/` and set `src` in `GALLERY`, for example `'./gallery/drone.jpg'`. The five there now are pictures of the models on the site. Pictures are cropped to 4:3.
 - **Resume:** "View resume" opens a page built from the same text. To use a PDF instead, put it in `public/` and set `SITE.resumeFile`, for example `'./resume.pdf'`.
 - **Rexall and Taekwondo:** both say "Details coming soon." until their `body` text is filled in.
 
@@ -56,8 +56,17 @@ All text lives in `src/content.js`.
 | `src/islands/` | One file per island: ground shape, props, what reacts to the mouse |
 | `src/voxel/` | Turns blocks into meshes, plus the block lettering and shared props |
 | `src/world/` | Island terrain and fly-in, creatures, carousel, particles |
-| `src/core/` | Renderer and camera, scroll, pointer, audio |
+| `src/core/` | Renderer, shaders and camera, scroll, pointer, audio |
 | `src/ui/` | Text panels, island bar, resume and their styles |
+
+## How it stays fast
+
+three.js supplies the scene graph and the maths. The drawing is done by a small WebGL 2 renderer in `src/core/` that only knows about blocks:
+
+- An island is one draw call (`batch.js`). Moving parts read their position from a small texture, so animating them does not add calls.
+- The camera never turns, so faces that point away from it are never built.
+- Shadows use a simplified copy of each model with neighbouring faces merged.
+- Only the island in view is built before the page appears. `src/main.js` builds the rest in short turns between frames, nearest first, so an island's `build` is a generator that calls `yield` between steps.
 
 ## Accessibility and fallbacks
 

@@ -1,9 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob } from '../world/island.js';
 import { Vox, glow, sway } from '../voxel/vox.js';
 import { bush, flower, lamp, mix, rock, tree, tuft } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { liquid } from '../core/materials.js';
 import { clamp, damp, hash, noise } from '../core/utils.js';
 import { scatter, strata } from './common.js';
 
@@ -15,7 +14,7 @@ const INK = 0x2b3450;
 const W = [0xffffff, 0xf0f3f9];
 
 /** A lake under cherry trees. Each job has its own raft. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'experience', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -48,13 +47,15 @@ export function build(ctx, index) {
     },
     soil: strata([[2, 0xa8704c, 0x9c6644], [4, 0x9aa2b2, 0x8e96a8], [30, 0x8a83a0, 0x7f7896]], 0xc4cad6, 0.05),
   });
-  isl.fill(liquid({ deep: 0x2aa7c9, shallow: 0x74dde0, light: 0xe2fdff, foam: 0xffffff }));
+  isl.fill({ deep: 0x2aa7c9, shallow: 0x74dde0, light: 0xe2fdff, foam: 0xffffff });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, ['Experience'], { x: L.title[0], z: L.title[1], s: P ? 0.118 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xf0568c, tilt: -0.24, tall: 1.2, delay: 0.1 });
 
   const makers = [pharmacy, dojang, team];
   L.rafts.forEach(([x, z], i) => raft(isl, ctx, x, z, i, makers[i]));
 
+  yield;
   // ---- shore ---------------------------------------------------------------------------------
   const trees = P ? [[9.4, -10.2], [-9.8, -7.4], [9.9, 9.8], [-9.6, 11.4], [9.9, -2.6]] : [[14.8, -6.2], [7.0, -8.2], [-16.1, -1.3], [-14.6, 7.2], [15.4, 6.6], [-4.6, -8.6]];
   const crowns = [];
@@ -92,6 +93,7 @@ export function build(ctx, index) {
     if (q > 0.93 || q < 0.42 || L.rafts.some(([a, b]) => Math.abs(x - a) < 4.6 && Math.abs(z - b) < 3.4)) continue;
     lily(isl, ctx, x, z, i);
   }
+  yield;
   scatter(isl, 230, L.rx * 2, L.rz * 2, (x, z) => rim(x, z) < 0.95 && lake(x, z) > 1.1 && !(z > L.title[1] - 1 && z < L.title[1] + 1.8 && x < L.title[0] + 19.4) && Math.hypot(x - L.bridge[0], z - L.bridge[1]) > 3, (x, z, i, r) => {
     if (lake(x, z) < 1.2 && r < 0.4) isl.put(reed(i), x, z);
     else if (r < 0.34) isl.put(tuft(i, [0x7ccb63, 0x66b955], 6, 4), x, z);
@@ -103,7 +105,7 @@ export function build(ctx, index) {
   isl.put(lamp(13, INK, 0xffd9a0, 2), P ? -9.9 : 13.6, P ? 3.6 : 7.4, { solid: 0.3 });
 
   isl.nest = P ? [2.6, 11.6] : [4.6, -4.7];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 /** Planks on barrels, drifting a little on its own rope. */

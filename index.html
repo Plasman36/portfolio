@@ -17,19 +17,39 @@
     <meta property="og:image:alt" content="A floating tropical island made of blocks, with the name Joshua Cai standing on it in large letters" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      html { overflow-y: scroll; }
+    </style>
     <script>
-      // Decide on motion before first paint: the system setting, unless the address says ?motion=
+      // Things to settle before the first paint, while the rest is still downloading.
       (function () {
-        var m = new URLSearchParams(location.search).get('motion');
-        var reduce = m ? m === 'reduce' : matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (reduce) document.documentElement.classList.add('is-reduced');
+        var root = document.documentElement;
+        var q = new URLSearchParams(location.search);
+        // motion: the system setting, unless the address says ?motion=
+        var m = q.get('motion');
+        if (m ? m === 'reduce' : matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('is-reduced');
+        // drawing quality, and how many pixels to draw for each CSS pixel
+        var small = Math.min(screen.width, screen.height) < 700;
+        var quality = q.get('q') || (small || (navigator.hardwareConcurrency || 4) <= 4 ? 'mid' : 'high');
+        var max = +q.get('dpr') || Math.min(devicePixelRatio || 1, { high: 2, mid: 1.5 }[quality] || 1);
+        // the 3D context: asked for later, it has to wait in line behind the page itself
+        var c = document.createElement('canvas');
+        c.id = 'gl';
+        c.setAttribute('aria-hidden', 'true');
+        c.width = Math.floor(root.clientWidth * max);
+        c.height = Math.floor(root.clientHeight * max);
+        var gl = c.getContext('webgl2', { alpha: false, antialias: true, stencil: false, powerPreference: 'high-performance' });
+        window.start = { canvas: c, gl: gl, quality: quality, dpr: max, fixed: q.has('dpr') };
+        // most visits are over before there is anything worth saying
+        setTimeout(function () {
+          if (root.classList.contains('is-booting')) root.classList.add('is-slow');
+        }, 600);
       })();
     </script>
   </head>
   <body>
     <a class="skip btn btn--main pix" href="./resume.html">Read the text version</a>
-    <canvas id="gl" aria-hidden="true"></canvas>
-
     <header class="top" data-ui>
       <a class="btn pix plate" id="plate" href="#home">Joshua Cai</a>
       <button class="btn btn--sq pix" id="sound" type="button" aria-label="Sound"></button>

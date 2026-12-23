@@ -123,7 +123,7 @@ button { font: inherit; color: inherit; }
   font-weight: 650; font-size: 15px; background: #dfe8f5; transition: background 0.15s, transform 0.15s; overflow: hidden;
 }
 .slot__pic { width: 46px; height: 46px; flex: none; display: block; filter: grayscale(1) brightness(0.62) contrast(0.7); opacity: 0.55; }
-.slot__pic canvas { width: 100%; height: 100%; display: block; }
+.slot__pic { background: url('/islands.webp') calc(var(--i) * 100% / 7) 0 / 800% 100%; }
 .slot.is-met .slot__pic { filter: none; opacity: 1; animation: met 0.6s cubic-bezier(0.3, 1.8, 0.5, 1); }
 .slot__name { max-width: 0; white-space: nowrap; overflow: hidden; transition: max-width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), padding 0.35s; }
 .slot:hover, .slot:focus-visible { background: #fff; transform: translateY(-4px); }
@@ -146,8 +146,14 @@ button { font: inherit; color: inherit; }
 .cv__page { overflow-y: auto; padding: 8px 32px 28px; font-size: 16px; line-height: 1.5; overscroll-behavior: contain; }
 
 /* ---- first load ---- */
-#load { position: fixed; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 18px; background: linear-gradient(#46c8f0, #c2f5e6); transition: opacity 0.35s, visibility 0.35s; font-weight: 700; font-size: 18px; }
+#load { position: fixed; inset: 0; z-index: 4; display: none; place-content: center; justify-items: center; gap: 18px; background: linear-gradient(#46c8f0, #c2f5e6); transition: opacity 0.35s, visibility 0.35s; font-weight: 700; font-size: 18px; }
 .is-ready #load { opacity: 0; visibility: hidden; }
+.is-slow #load { display: grid; }
+/* Nothing flat is painted until there is a picture: it would only hold the picture up.
+   (On phones the text decides where the islands go, so there it has to keep its size.) */
+.is-booting :is(.top, #bar, .isle) { visibility: hidden !important; }
+.isle.is-wait { display: none; }
+@media (min-aspect-ratio: 82/100) { .is-booting :is(.top, #bar, .isle) { display: none; } }
 #load ol { list-style: none; display: flex; gap: 10px; margin: 0; padding: 0; }
 #load li { width: 22px; height: 22px; --d: 5px; --px: 3px; --bg: #ffffff80; --lo: #ffffff40; }
 #load li.is-on { --bg: var(--paper); --lo: var(--edge); }

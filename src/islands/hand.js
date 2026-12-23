@@ -1,9 +1,9 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, polyDist, setRod } from '../world/island.js';
 import { Vox, glow } from '../voxel/vox.js';
 import { shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { flat } from '../core/materials.js';
+import { cube } from '../core/batch.js';
 import { Spring, clamp, damp, hash, lerp, noise } from '../core/utils.js';
 import { scatter, sign, strata } from './common.js';
 
@@ -15,7 +15,7 @@ const ORANGE = 0xff7a3d;
 const PIN = 0xd5dde9;
 
 /** A circuit board big enough to walk on, with the tendon-driven hand growing out of it. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'hand', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -71,6 +71,7 @@ export function build(ctx, index) {
     lip: 0,
     depth: (x, z, r) => 6 + Math.min(r, 5) + Math.floor(noise(x * 0.5, z * 0.5, 8) * 7),
   });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, ['Bionic', 'Hand'], { x: L.title[0], z: L.title[1], s: P ? 0.17 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xffb52e, tilt: -0.24, tall: 1.18, gap: 1.3, delay: 0.1 });
   sign(isl, '2025', P ? 6.6 : 1.4, P ? -12.6 : -7.4, { wood: 0x2a3044, frame: 0x59668a, face: glow(0x63f2a2, 9), s: 0.082 });
@@ -81,6 +82,7 @@ export function build(ctx, index) {
   headset(isl, ctx, ...L.vr);
   pulses(isl, ctx, traces);
 
+  yield;
   // ---- components ------------------------------------------------------------------------
   const used = [[...L.hand, 4.8], [...L.joint, 2.8], [...L.mcu, 3.7], [...L.vr, 2.8]];
   const free = (x, z) =>
@@ -88,6 +90,7 @@ export function build(ctx, index) {
     traces.every((t) => polyDist(t, x, z) > 0.7) && !(z > L.title[1] - 1.4 && z < L.title[1] + 4.6 && x > L.title[0] - 1 && x < L.title[0] + 12.6) && !(z > L.rz - 2.2 && x > 4) &&
     !(Math.abs(x - (P ? 6.6 : 1.4)) < 2.4 && Math.abs(z - (P ? -12.6 : -7.4)) < 1);
   const set = [];
+  yield;
   scatter(isl, 260, L.rx * 2, L.rz * 2, (x, z) => free(x, z) && set.every(([a, b]) => Math.hypot(a - x, b - z) > 1.45), (x, z, i) => {
     set.push([x, z]);
     const kind = i % 7;
@@ -99,9 +102,8 @@ export function build(ctx, index) {
     else isl.put(new Vox().box(-3, 0, -1, 6, 2, 3, CHIP).box(-3, 2, 0, 1, 3, 1, GOLD).box(-1, 2, 0, 1, 3, 1, GOLD).box(1, 2, 0, 1, 3, 1, GOLD), x, z, { solid: 0.3 });
   });
 
-  isl.shots = { hand: { x: hx, y: 4.4, z: hz, span: 13.5 } };
   isl.nest = P ? [-4.6, 5.6] : [0.6, 7.6];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 // ---- the hand ------------------------------------------------------------------------------
@@ -174,7 +176,7 @@ function bigHand(isl, ctx, x, z, P) {
     mid.position.set(0, f.len[0] * 0.8 * S, 2.6 * S);
     joints[0].add(mid);
     const cable = [0, 1, 2].map(() => {
-      const m = new THREE.Mesh(CUBE, flat(ORANGE));
+      const m = cube(ORANGE);
       g.add(m);
       return m;
     });
@@ -240,7 +242,6 @@ function bigHand(isl, ctx, x, z, P) {
   };
 }
 const _w = new THREE.Vector3();
-const CUBE = new THREE.BoxGeometry(1, 1, 1);
 
 /** Compliant knuckle, pulled apart so the pieces read. */
 function jointStand(isl, ctx, x, z) {
@@ -291,17 +292,16 @@ function headset(isl, ctx, x, z) {
   const m = isl.mesh(v, { s: 0.165 });
   isl.stand(m, x, z, { y: 1.1, ry: -0.3, pop: 0.5 });
   const ghost = new THREE.Group();
-  const gm = flat(0x9ff4ff, { transparent: true, opacity: 0.72, depthWrite: false });
-  const cube = (w, hh, d, a, b, c) => {
-    const q = new THREE.Mesh(CUBE, gm);
+  const piece = (w, hh, d, a, b, c) => {
+    const q = cube(0x9ff4ff, 0.72);
     q.scale.set(w, hh, d);
     q.position.set(a, b, c);
     ghost.add(q);
     return q;
   };
-  cube(0.62, 0.62, 0.2, 0, 0.31, 0);
-  const fs = [-0.24, -0.08, 0.08, 0.24].map((a, i) => cube(0.12, 0.5, 0.14, a, 0.9 - Math.abs(i - 1.6) * 0.04, 0));
-  cube(0.34, 0.14, 0.14, 0.46, 0.36, 0);
+  piece(0.62, 0.62, 0.2, 0, 0.31, 0);
+  const fs = [-0.24, -0.08, 0.08, 0.24].map((a, i) => piece(0.12, 0.5, 0.14, a, 0.9 - Math.abs(i - 1.6) * 0.04, 0));
+  piece(0.34, 0.14, 0.14, 0.46, 0.36, 0);
   isl.stand(ghost, x, z, { y: 2.6 });
   const h = isl.hot({ obj: m, part: 3, label: 'VR control, planned', box: [x, 0, z, 2.6, 3.8, 2.2], onEnter: () => ctx.audio.note(12, 0.5, 'bell'), onClick: () => ctx.audio.note(16, 0.5, 'bell') });
   h.tick = (dt, t) => {
@@ -310,7 +310,8 @@ function headset(isl, ctx, x, z) {
     ghost.position.y = 2.5 + (ctx.reduced ? 0 : Math.sin(t * 2) * 0.08);
     ghost.rotation.y = Math.sin(t * 0.8) * 0.6;
     fs.forEach((f, i) => (f.scale.y = 0.5 - Math.max(0, Math.sin(t * 3 - i)) * 0.24 * h.heat));
-    gm.opacity = 0.55 + (ctx.reduced ? 0 : Math.sin(t * 23) * 0.06) + h.heat * 0.2;
+    const see = 0.55 + (ctx.reduced ? 0 : Math.sin(t * 23) * 0.06) + h.heat * 0.2;
+    for (const q of ghost.children) q.alpha = see;
   };
 }
 
@@ -318,7 +319,7 @@ function headset(isl, ctx, x, z) {
 function pulses(isl, ctx, traces) {
   if (ctx.reduced) return;
   const all = traces.map((t, i) => {
-    const m = new THREE.Mesh(CUBE, flat(0xffffff));
+    const m = cube(0xffffff);
     m.scale.set(0.5, 0.08, 0.5);
     isl.group.add(m);
     let len = 0;

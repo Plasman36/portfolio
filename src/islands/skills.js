@@ -1,9 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
-import { Vox, glow, sway, voxGeometry } from '../voxel/vox.js';
+import { Shape, Vox, glow, sway } from '../voxel/vox.js';
 import { barrel, bush, crate, fence, flower, mix, shade, tree, tuft } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { MAT, liquid } from '../core/materials.js';
 import { Spring, clamp, damp, ease, hash, noise } from '../core/utils.js';
 import { SKILLS } from '../content.js';
 import { scatter, strata } from './common.js';
@@ -14,7 +13,7 @@ const DARK = 0x5a3820;
 const STEP = 0.84; // width of one plot
 
 /** Harvest farm. Every skill is a row of ten plots, and the crops are the progress bar. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'skills', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -48,12 +47,14 @@ export function build(ctx, index) {
     },
     soil: strata([[3, 0x9c6636, 0x905c30], [4, 0x85532c, 0x7a4b27], [30, 0x8d7a6b, 0x827062]], 0xc9a26a, 0.05),
   });
-  isl.fill(liquid({ deep: 0x2f9fe0, shallow: 0x6fd3ee, light: 0xdaf8ff, foam: 0xffffff }));
+  isl.fill({ deep: 0x2f9fe0, shallow: 0x6fd3ee, light: 0xdaf8ff, foam: 0xffffff });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, ['Skills'], { x: L.title[0], z: L.title[1], s: P ? 0.185 : 0.165, depth: 6, face: glow(0xffffff, 3), side: RED, tilt: -0.24, tall: 1.18, delay: 0.1 });
 
+  yield;
   // ---- crop rows ---------------------------------------------------------------------------
-  const kinds = [carrot(), sunflower(), corn(), pumpkin()].map((v) => voxGeometry(v, { s: 0.1, at: [0, 0, 0], jitter: 0.04 }));
+  const kinds = [carrot(), sunflower(), corn(), pumpkin()].map((v) => new Shape(v, { s: 0.1 }));
   const beds = [];
   SKILLS.forEach((g, a) => {
     const x0 = L.cols[a % 2];
@@ -76,12 +77,18 @@ export function build(ctx, index) {
         if (i % 8.4 < 1 || k === -4 || k === 3) return plot < it.level ? 0x6b4326 : 0x9c7148;
         return plot < it.level ? (k & 1 ? 0x7d5030 : 0x70462a) : k & 1 ? 0xb98d60 : 0xad8055;
       }), xr, z, { s: 0.1, jitter: 0.05 });
-      const m = new THREE.InstancedMesh(kinds[a], MAT.vox, it.level);
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = false;
+      const m = new THREE.Group();
+      const crops = Array.from({ length: it.level }, (_, i) => {
+        const c = isl.mesh(kinds[a]);
+        c.rotation.y = (hash(i, a, b) - 0.5) * 0.7;
+        c.position.x = (i + 0.5) * STEP + 0.05;
+        c.scale.setScalar(0.001);
+        m.add(c);
+        return c;
+      });
       isl.stand(m, xr, z, { y: 0.1 });
       const sound = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
-      const bed = { m, t: -0.6 - b * 0.12 - (a >> 1) * 0.3, wave: 9, n: it.level };
+      const bed = { t: -0.6 - b * 0.12 - (a >> 1) * 0.3, wave: 9, n: it.level };
       beds.push(bed);
       const h = isl.hot({
         obj: null, label: it.name, box: [xr + w * 0.05, 0, z, w * 0.1, 1.0, 0.86],
@@ -100,17 +107,14 @@ export function build(ctx, index) {
           const q = clamp((bed.wave - i * 0.05) / 0.4);
           const hop = bed.wave < 1.6 && q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0;
           const s = Math.max(0.001, ease.outBack(k, 2.2));
-          _m.makeRotationY((hash(i, a, b) - 0.5) * 0.7);
-          _m.scale(_v.set(s * (1 - hop * 0.12), s * (1 + hop * 0.25), s * (1 - hop * 0.12)));
-          _m.setPosition((i + 0.5) * STEP + 0.05, hop * 0.5, 0);
-          m.setMatrixAt(i, _m);
+          crops[i].scale.set(s * (1 - hop * 0.12), s * (1 + hop * 0.25), s * (1 - hop * 0.12));
+          crops[i].position.y = hop * 0.5;
           if (hop > 0 && bed.wave - i * 0.05 < 0.08 && i > last) {
             last = i;
             ctx.audio.note(sound[i], 0.4, 'pluck');
           }
         }
         if (bed.wave > 1) last = -1;
-        m.instanceMatrix.needsUpdate = true;
         bed.done = bed.t > 1.8 && bed.wave > 1.6;
       };
     });
@@ -122,6 +126,7 @@ export function build(ctx, index) {
 
   const taken = (x, z) => SKILLS.some((g, a) => x > L.cols[a % 2] - 0.8 && x < L.cols[a % 2] + L.lab + 9.2 && z > L.z[a >> 1] - 1 && z < L.z[a >> 1] + (g.items.length + 0.6) * L.pitch + 0.5);
   const free = (x, z) => rim(x, z) < 0.94 && !taken(x, z) && pond(x, z) > 1.45 && polyDist(path, x, z) > 1 && !(z > L.title[1] - 1.2 && z < L.title[1] + 1.8 && x < L.title[0] + 14) && Math.hypot(x - L.mill[0], z - L.mill[1]) > 2.2 && Math.hypot((x - L.barn[0]) / 1.4, z - L.barn[1]) > 2.4;
+  yield;
   scatter(isl, 300, L.rx * 2, L.rz * 2, free, (x, z, i, r) => {
     if (r < 0.34) isl.put(wheat(i), x, z);
     else if (r < 0.54) isl.put(tuft(i, [0x9ccc3f, 0x86bb38], 6, 4), x, z);
@@ -148,10 +153,8 @@ export function build(ctx, index) {
     isl.put(hive(), 9.8, -3.4, { solid: 0.5 });
   }
   isl.nest = P ? [8.6, -4.8] : [-0.6, 3.0];
-  return isl.finish();
+  yield* isl.raise();
 }
-const _m = new THREE.Matrix4();
-const _v = new THREE.Vector3();
 
 // ---- crops -------------------------------------------------------------------------------------
 

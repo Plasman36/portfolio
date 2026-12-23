@@ -1,7 +1,5 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { letters, measure, textVox } from '../voxel/font.js';
-import { voxGeometry } from '../voxel/vox.js';
-import { MAT } from '../core/materials.js';
 import { Spring } from '../core/utils.js';
 
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
@@ -19,8 +17,7 @@ export function title(isl, lines, { x, z, s = 0.15, up = 2, depth = 5, face, sid
     const zz = z + li * (7 * up * s * tall * 0.62 + gap);
     for (const l of letters(line, { up, depth, face, side, cap, capAll })) {
       const mid = l.w / 2;
-      const mesh = new THREE.Mesh(voxGeometry(l.vox, { s, at: [mid, 0, depth / 2], jitter: 0.02 }), MAT.vox);
-      mesh.castShadow = mesh.receiveShadow = true;
+      const mesh = isl.mesh(l.vox, { s, at: [mid, 0, depth / 2], jitter: 0.02, iso: true });
       const g = new THREE.Group();
       mesh.scale.y = tall;
       mesh.rotation.x = tilt;
@@ -67,5 +64,5 @@ export function label(isl, text, x, y, z, { s = 0.1, face = 0xffffff, side = nul
   const v = textVox(text, { depth, face, side: side ?? face });
   const w = v.width * s;
   const ox = align === 'center' ? -w / 2 : align === 'right' ? -w : 0;
-  isl.chunkAt(x, z).geo.add(v, { x: x + ox, y, z, s, jitter: 0, ao: false });
+  isl.bake(v, x, z, { x: x + ox, y, z, s, jitter: 0, ao: false });
 }

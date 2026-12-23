@@ -1,4 +1,5 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
+import { Picture } from '../core/batch.js';
 import { Vox } from '../voxel/vox.js';
 import { arrow, shade } from '../voxel/kit.js';
 import { damp } from '../core/utils.js';
@@ -29,17 +30,14 @@ export class Carousel {
       return c < 2 ? 0x2a3350 : null;
     });
     for (const a of [-fw / 2, fw / 2 - 2]) for (const b of [0, fh - 2]) frame.box(a, b, 3, 2, 2, 1, 0xffc93c);
-    const plane = new THREE.PlaneGeometry(W, H);
-    const geo = isl.mesh(frame, { s: 0.125, at: [0, 0, 1.5], jitter: 0.015 }).geometry;
-    this.cards = items.map((it, k) => {
+    const shape = isl.mesh(frame, { s: 0.125, at: [0, 0, 1.5], jitter: 0.015 }).shape;
+    this.pictures = [];
+    this.cards = items.map(() => {
       const g = new THREE.Group();
-      const f = isl.mesh(geo);
-      const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      m.color.set(0x9fd8e8);
-      const p = new THREE.Mesh(plane, m);
+      const p = new Picture(W, H, 0x9fd8e8);
       p.position.set(0, fh * 0.0625, 0.1);
-      g.add(f, p);
-      g.userData.pic = m;
+      this.pictures.push(p);
+      g.add(isl.mesh(shape), p);
       this.group.add(g);
       return g;
     });
@@ -94,11 +92,8 @@ export class Carousel {
     isl.tick((dt) => this.update(dt));
   }
 
-  setPicture(i, tex) {
-    const m = this.cards[i].userData.pic;
-    m.map = tex;
-    m.color.set(0xffffff);
-    m.needsUpdate = true;
+  setPicture(i, image) {
+    this.pictures[i].image = image;
   }
 
   turn(d) {

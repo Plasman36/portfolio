@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow } from '../voxel/vox.js';
 import { crate, lamp, pine, rock, shade } from '../voxel/kit.js';
@@ -15,7 +15,7 @@ const STONE = [0xb9c4d6, 0xa9b5c9, 0xc6d0df];
 const LIGHTS = [0xff5d5d, 0xffc93c, 0x4fd68a, 0x5fc8ff];
 
 /** Post office at the snowy end of the line. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'contact', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -54,6 +54,7 @@ export function build(ctx, index) {
     soil: strata([[2, 0xe3eef8, 0xd7e5f2], [2, 0xa8b7cc, 0x9caabf], [4, 0x9fc9ea, 0x92bfe2], [30, 0x7fa9d2, 0x739dc8]], (s) => (s > 0.985 ? glow(0xbff2ff, 6) : 0xc9e4f6), 0.07),
     lip: 0.5,
   });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   const cap = () => SNOW[0];
   title(isl, P ? ['Contact', 'me'] : ['Contact me'], { x: L.title[0], z: L.title[1], gap: 2.1, s: P ? 0.15 : 0.13, depth: 5, face: glow(RED, 2), side: 0xb02f2b, cap, capAll: 0.8, tilt: -0.24, tall: 1.22, delay: 0.1 });
@@ -71,6 +72,7 @@ export function build(ctx, index) {
   isl.put(lamp(14, INK, 0xffd98a, 2), P ? 4.8 : 4.6, P ? 0.4 : -0.9, { solid: 0.3 });
   isl.put(lamp(14, INK, 0xffd98a, 2), P ? -4.6 : -1.2, P ? -5.8 : 1.4, { solid: 0.3 });
   const clear = [[...L.cabin, 4.4], [...L.box, 1.9], [...L.sled, 2.4], [...L.board, 2]];
+  yield;
   scatter(isl, 120, L.rx * 2, L.rz * 2, (x, z) => rim(x, z) < 0.92 && pond(x, z) > 1.25 && polyDist(path, x, z) > 1.1 && clear.every(([a, b, r]) => Math.hypot(x - a, z - b) > r) && !(z > L.title[1] - 1.2 && z < L.title[1] + 1.8 && x < L.title[0] + 18.4), (x, z, i, r) => {
     if (r < 0.32) isl.put(new Vox().ball(0, 0.4, 0, 3 + r * 4, 1.6, 2.6 + r * 3, SNOW).paint((a, b, c, q) => (b < 0 ? null : q)), x, z);
     else if (r < 0.42) isl.put(rock(i, 2.4, STONE, SNOW[0]), x, z);
@@ -88,7 +90,7 @@ export function build(ctx, index) {
     }
   });
   isl.nest = P ? [-2.6, 8.2] : [0.2, 3.4];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 function cabin(isl, ctx, x, z) {
@@ -137,7 +139,7 @@ function mailbox(isl, ctx, x, z) {
   flag.position.set(-4.6 * S, 3 * S, -1 * S);
   g.add(door, flag);
   isl.stand(g, x, z, { y: 8 * S, ry: -0.3, pop: 0.4 });
-  const letter = isl.mesh(new Vox().box(-4, 0, 0, 8, 5, 1, 0xffffff).set(-3, 4, 1, RED).set(2, 4, 1, RED).set(-2, 3, 1, RED).set(1, 3, 1, RED).box(-1, 2, 1, 2, 1, 1, RED), { s: 0.1, at: [0, 2.5, 0.5] }).geometry;
+  const letter = isl.mesh(new Vox().box(-4, 0, 0, 8, 5, 1, 0xffffff).set(-3, 4, 1, RED).set(2, 4, 1, RED).set(-2, 3, 1, RED).set(1, 3, 1, RED).box(-1, 2, 1, 2, 1, 1, RED), { s: 0.1, at: [0, 2.5, 0.5] }).shape;
   const mail = Array.from({ length: 6 }, () => {
     const m = isl.mesh(letter);
     m.visible = false;

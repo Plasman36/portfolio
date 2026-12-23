@@ -96,9 +96,9 @@ export function letters(str, { up = 1, depth = 3, face = 0xffffff, side = 0xc9d4
     if (cap) {
       // drape the top of every exposed stroke
       const top = [];
-      v.each((x, y, z) => {
-        if (!v.has(x, y + 1, z)) top.push([x, y, z]);
-      });
+      for (let y = 0; y < 7 * up; y++)
+        for (let x = 0; x < w * up; x++)
+          for (let z = 0; z < depth; z++) if (v.has(x, y, z) && !v.has(x, y + 1, z)) top.push([x, y, z]);
       for (const [x, y, z] of top) {
         seed = (seed * 16807) % 2147483647;
         const high = y >= 7 * up - 1 - up;

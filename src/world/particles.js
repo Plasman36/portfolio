@@ -1,23 +1,31 @@
-import * as THREE from 'three';
-
 /** One pool of little cubes for dust, splashes, sparks, snow, petals and confetti. */
 export class Particles {
-  constructor(scene, max = 900) {
+  constructor({ gl }, max = 900) {
+    this.gl = gl;
     this.max = max;
-    this.n = 0;
-    const g = new THREE.BoxGeometry(1, 1, 1);
-    const m = new THREE.MeshBasicMaterial();
-    this.mesh = new THREE.InstancedMesh(g, m, max);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    scene.add(this.mesh);
+    this.count = 0;
     this.list = [];
+    // per cube: centre, size, turn, colour
+    this.data = new Float32Array(max * 6);
+    this.tint = new Uint32Array(this.data.buffer);
+    this.vao = gl.createVertexArray();
+    this.buffer = gl.createBuffer();
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 24, 16);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 24, 20);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.bindVertexArray(null);
   }
   /** o: { x, y, z, vx, vy, vz, size, life, color, g (gravity), drag, spin, grow, float } */
   add(o) {
     if (this.list.length >= this.max) this.list.shift();
-    this.list.push({ vx: 0, vy: 0, vz: 0, size: 0.12, life: 0.8, g: 9, drag: 0, spin: 0, grow: 0, float: 0, ...o, t: 0, c: _c.set(o.color ?? 0xffffff).clone() });
+    this.list.push({ vx: 0, vy: 0, vz: 0, size: 0.12, life: 0.8, g: 9, drag: 0, spin: 0, grow: 0, float: 0, ...o, t: 0, c: o.color ?? 0xffffff });
   }
   burst(x, y, z, n, color, { speed = 3, up = 3, size = 0.13, life = 0.7, g = 9, spread = 0.2 } = {}) {
     for (let i = 0; i < n; i++) {
@@ -39,9 +47,9 @@ export class Particles {
     }
   }
   update(dt, time) {
-    const out = [];
-    let i = 0;
-    for (const p of this.list) {
+    const { data, tint, list, gl } = this;
+    let n = 0;
+    for (const p of list) {
       p.t += dt;
       if (p.t >= p.life) continue;
       p.vy -= p.g * dt;
@@ -55,24 +63,18 @@ export class Particles {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       const k = p.t / p.life;
-      const s = p.size * (1 + p.grow * k) * (k < 0.12 ? k / 0.12 : k > 0.6 ? (1 - k) / 0.4 : 1);
-      _e.set(p.spin * p.t, p.spin * p.t * 0.7, 0);
-      _q.setFromEuler(_e);
-      _m.compose(_p.set(p.x, p.y, p.z), _q, _s.set(s, s, s));
-      this.mesh.setMatrixAt(i, _m);
-      this.mesh.instanceColor.setXYZ(i, p.c.r, p.c.g, p.c.b);
-      i++;
-      out.push(p);
+      const i = n * 6;
+      data[i] = p.x;
+      data[i + 1] = p.y;
+      data[i + 2] = p.z;
+      data[i + 3] = p.size * (1 + p.grow * k) * (k < 0.12 ? k / 0.12 : k > 0.6 ? (1 - k) / 0.4 : 1);
+      data[i + 4] = p.spin * p.t;
+      tint[i + 5] = ((p.c >> 16) & 255) | (p.c & 0xff00) | ((p.c & 255) << 16);
+      list[n++] = p;
     }
-    this.list = out;
-    this.mesh.count = i;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
+    list.length = this.count = n;
+    if (!n) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n * 6);
   }
 }
-const _c = new THREE.Color();
-const _e = new THREE.Euler();
-const _q = new THREE.Quaternion();
-const _m = new THREE.Matrix4();
-const _p = new THREE.Vector3();
-const _s = new THREE.Vector3();

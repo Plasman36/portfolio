@@ -1,9 +1,8 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow, sway } from '../voxel/vox.js';
 import { barrel, bush, crate, flower, mix, rock, shade, tree, tuft } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { liquid } from '../core/materials.js';
 import { Spring, clamp, hash, noise } from '../core/utils.js';
 import { scatter, sign, strata } from './common.js';
 
@@ -16,7 +15,7 @@ const WOOD = 0x9a6237;
 const INK = 0x232c47;
 
 /** Castle courtyard. Two knight ducks spar on the platforms while a squad trains beside them. */
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'duck', index);
   const P = ctx.stage.portrait;
   const L = P
@@ -60,7 +59,8 @@ export function build(ctx, index) {
     },
     soil: strata([[2, 0xa8703c, 0x9c6636], [3, 0x9aa2b2, 0x8e96a8], [4, 0xa6adbc, 0x969eb0], [30, 0x7c8498, 0x727a8e]], 0xc4cad6, 0.05),
   });
-  isl.fill(liquid({ deep: 0x2b8fd6, shallow: 0x63cbe8, light: 0xd4f6ff, foam: 0xffffff }));
+  isl.fill({ deep: 0x2b8fd6, shallow: 0x63cbe8, light: 0xd4f6ff, foam: 0xffffff });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
   title(isl, ['Duck', 'Game AI'], { x: L.title[0], z: L.title[1], s: P ? 0.166 : 0.142, depth: 5, face: glow(0xffffff, 3), side: RED, tilt: -0.24, tall: 1.18, gap: 1.3, delay: 0.1 });
   sign(isl, '2024', P ? 4.4 : -3.6, P ? -11.6 : -7.6, { s: 0.082 });
@@ -79,6 +79,7 @@ export function build(ctx, index) {
   const free = (x, z) =>
     rim(x, z) < 0.92 && Math.abs(z - L.moat + 0.4) > 2 && polyDist(path, x, z) > 1.3 && !(Math.abs(x - ax) < 6.2 && Math.abs(z - az) < 4.6) &&
     !(z > L.title[1] - 1.2 && z < L.title[1] + 4.4 && x > L.title[0] - 0.6 && x < L.title[0] + 13.4) && !(Math.abs(x - L.train[0]) < 4.4 && Math.abs(z - L.train[1]) < 2.4) && !(Math.abs(x - L.cup[0]) < 1.8 && Math.abs(z - L.cup[1]) < 1.6) && z > -L.rz + 3.2;
+  yield;
   scatter(isl, 200, L.rx * 2, L.rz * 2, free, (x, z, i, r) => {
     if (r < 0.36) isl.put(tuft(i, [0x7cc443, 0x65b344], 7, 4), x, z);
     else if (r < 0.52) isl.put(flower(i, [0xffffff, 0xff8fb1, 0xffc93c][i % 3]), x, z);
@@ -91,9 +92,8 @@ export function build(ctx, index) {
   isl.put(barrel(), P ? 8.6 : -13.2, P ? 1.4 : -5.6, { solid: 0.4 });
   isl.put(barrel(0xb57b45), P ? 9.3 : -12.5, P ? 1.9 : -5.4, { solid: 0.4 });
   isl.put(crate(6), P ? 8.8 : -14.2, P ? 2.7 : -5.2, { solid: 0.5 });
-  isl.shots = { arena: { x: ax, y: 1.2, z: az, span: 12.5 } };
   isl.nest = P ? [3.4, 6.0] : [0.2, 2.4];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 // ---- ducks ---------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ const DUCK = (() => {
       const h = new Vox().box(-2, 0, -2, 4, 4, 4, coat).box(-2, 1, 2, 4, 1, 2, 0xff8a2a).box(-2, 3, -2, 4, 2, 4, [0xc9d2e0, 0xb9c4d6]).box(-3, 2, -2, 1, 3, 3, 0xaab6ca).box(2, 2, -2, 1, 3, 3, 0xaab6ca).box(0, 5, -3, 1, 3, 4, plume).box(0, 6, -4, 1, 2, 1, plume);
       if (visor) h.box(-2, 2, 2, 4, 1, 1, glow(0x5ff2ff, 15));
       else h.set(-2, 2, 1, INK).set(1, 2, 1, INK).set(-2, 2, 2, INK).set(1, 2, 2, INK);
-      cache[k] = [isl.mesh(b, { s: 0.115 }).geometry, isl.mesh(h, { s: 0.115, at: [0, 0, 0] }).geometry, isl.mesh(new Vox().box(0, -3, -2, 1, 3, 5, shade(coat, -0.14)), { s: 0.115, at: [0.5, 0, 0] }).geometry];
+      cache[k] = [isl.mesh(b, { s: 0.115 }).shape, isl.mesh(h, { s: 0.115 }).shape, isl.mesh(new Vox().box(0, -3, -2, 1, 3, 5, shade(coat, -0.14)), { s: 0.115, at: [0.5, 0, 0] }).shape];
     }
     const [b, h, w] = cache[k];
     const g = new THREE.Group();
@@ -158,7 +158,13 @@ function arena(isl, ctx, x, z) {
   };
   const ducks = [mk(0xffffff, BLUE, true, 0), mk(0xffd23f, RED, false, 2)];
   const shots = [];
-  const bread = isl.mesh(new Vox().box(-1, -1, -1, 3, 2, 2, [0xe8b56b, 0xd9a255]), { s: 0.13 }).geometry;
+  const bread = isl.mesh(new Vox().box(-1, -1, -1, 3, 2, 2, [0xe8b56b, 0xd9a255]), { s: 0.13 }).shape;
+  const loaves = Array.from({ length: 8 }, () => {
+    const m = isl.mesh(bread);
+    m.visible = false;
+    isl.group.add(m);
+    return m;
+  });
   const h = isl.hot({
     obj: null, part: 0, label: 'Sparring ring', box: [x, 0, z, 9.6, 2.6, 6.6],
     onEnter: () => ctx.audio.quack(0.5),
@@ -202,8 +208,7 @@ function arena(isl, ctx, x, z) {
         const l = Math.hypot(q.x - p.x, q.z - p.z);
         const T = Math.max(0.16, l / 13);
         const miss = Math.random() < (d.ai ? 0.35 : 0.68) ? 1.1 : 0;
-        const m = shots.length > 7 ? shots.shift().m : isl.mesh(bread);
-        if (!m.parent) isl.group.add(m);
+        const m = shots.length > 7 ? shots.shift().m : loaves[shots.length];
         m.visible = true;
         shots.push({ m, t: 0, T, a: p.clone().setY(p.y + 0.5), b: q.clone().add(new THREE.Vector3((Math.random() - 0.5) * miss * 2, 0.35 + miss * 0.3, (Math.random() - 0.5) * miss * 2)), foe, hit: !miss });
         if (h.on) ctx.audio.shot(0.4);

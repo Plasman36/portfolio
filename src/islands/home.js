@@ -1,10 +1,9 @@
-import * as THREE from 'three';
+import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow, sway } from '../voxel/vox.js';
 import { palm, rock, bush, tuft, flower, crate, barrel, tree, lamp, board, mix, shade } from '../voxel/kit.js';
 import { title, label } from '../world/title.js';
 import { Carousel } from '../world/carousel.js';
-import { liquid } from '../core/materials.js';
 import { Spring, hash, noise } from '../core/utils.js';
 import { GALLERY, SITE } from '../content.js';
 
@@ -25,7 +24,7 @@ const def = {
 const SAND = [0xffe3a6, 0xfbdb98, 0xffe9b6];
 const WET = 0xe6c37e;
 
-export function build(ctx, index) {
+export function* build(ctx, index) {
   const isl = new Island(ctx, 'home', index);
   const P = ctx.stage.portrait;
   // phones get a narrower, taller island with the same things on it
@@ -75,8 +74,10 @@ export function build(ctx, index) {
       return d < 8 ? (s < 0.5 ? 0xb07a48 : 0xa5703f) : s < 0.5 ? 0x8d6b5c : 0x826153;
     },
   });
-  isl.fill(liquid({ deep: 0x19a9d6, shallow: 0x4fdce0, light: 0xc8fbff, foam: 0xffffff }));
+  isl.fill({ deep: 0x19a9d6, shallow: 0x4fdce0, light: 0xc8fbff, foam: 0xffffff });
+  yield isl; // the ground and its place in the chain are known; the rest can wait
 
+  yield;
   // ---- lettering -----------------------------------------------------------------
   const cap = (x, y, z) => sway(hash(x, y, z) < 0.5 ? 0x5fcb57 : 0x49b552, 1);
   const words = P ? SITE.name.split(' ') : [SITE.name];
@@ -96,6 +97,7 @@ export function build(ctx, index) {
     label(isl, line, x + 0.42, 5 * s + 0.18, z + s, { s, face: 0xffffff, align: 'left', depth: 1 });
   });
 
+  yield;
   // ---- plants --------------------------------------------------------------------
   const palms = P
     ? [[8.6, -5.6, 15], [6.4, -10.4, 13], [9.4, -1.6, 12], [-9.6, 9.0, 13], [-9.9, 4.4, 11]]
@@ -116,14 +118,19 @@ export function build(ctx, index) {
     });
   });
   // shaken palms drop a coconut
-  const nut = new Vox().ball(0, 1.5, 0, 1.8, 1.8, 1.8, [0x6b3f22, 0x7a4828]);
-  const nuts = [];
-  const drop = (x, z, y) => {
-    if (nuts.length > 5) nuts.shift().m.removeFromParent();
-    const m = isl.mesh(nut, { s: 0.14, at: [0, 1.5, 0] });
+  const nut = isl.mesh(new Vox().ball(0, 1.5, 0, 1.8, 1.8, 1.8, [0x6b3f22, 0x7a4828]), { s: 0.14, at: [0, 1.5, 0] }).shape;
+  const nuts = Array.from({ length: 6 }, () => {
+    const m = isl.mesh(nut);
+    m.visible = false;
     isl.group.add(m);
-    m.position.set(x + 0.3, y, z + 0.7);
-    nuts.push({ m, vy: 0, vx: (Math.random() - 0.3) * 1.5, vz: 1 + Math.random(), n: 0 });
+    return { m, n: 9 };
+  });
+  const drop = (x, z, y) => {
+    const c = nuts.shift();
+    nuts.push(Object.assign(c, { vy: 0, vx: (Math.random() - 0.3) * 1.5, vz: 1 + Math.random(), n: 0 }));
+    c.m.visible = true;
+    c.m.position.set(x + 0.3, y, z + 0.7);
+    c.m.rotation.x = 0;
   };
   isl.tick((dt) => {
     for (const c of nuts) {
@@ -176,6 +183,7 @@ export function build(ctx, index) {
     else isl.put(bush(k, 4 + hash(k, 1) * 3, undefined, hash(k, 2) < 0.4 ? 0xffc93c : 0xff6f91), x, z, { s: 0.16 });
   }
 
+  yield;
   // ---- beach things ----------------------------------------------------------------
   const [px, pz] = L.pool;
   const put = (v, x, z, o) => isl.put(v, x, z, o);
@@ -270,7 +278,7 @@ export function build(ctx, index) {
   isl.carousel = new Carousel(isl, dx, dz - 0.8, GALLERY);
 
   isl.nest = P ? [-4.4, 8.2] : [0.6, 6.9];
-  return isl.finish();
+  yield* isl.raise();
 }
 
 function toucan(isl, ctx, home) {

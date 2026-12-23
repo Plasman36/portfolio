@@ -1,10 +1,25 @@
-import * as THREE from 'three';
-import { Geo, Vox, voxGeometry } from '../voxel/vox.js';
-import { MAT, flat } from '../core/materials.js';
+import * as THREE from '../core/three.js';
+import { Shape, Vox } from '../voxel/vox.js';
+import { Batch, Part } from '../core/batch.js';
+import { Liquid } from '../core/liquid.js';
 import { Spring, clamp, ease, hash, noise, rng } from '../core/utils.js';
 
 export const CELL = 0.5; // size of a terrain cell in world units
-const CHUNK = 5; // chunk width in world units
+const PER = 10; // cells across a chunk
+const CHUNK = PER * CELL; // chunk width in world units
+
+// Ground heights live in one square grid of cells, big enough for any island.
+const N = 128;
+const NONE = -128;
+const NEXT = [1, -1, N, -N];
+const at = (i, k) => (k + N / 2) * N + i + N / 2;
+const under = (x, z) => {
+  const i = Math.floor(x / CELL);
+  const k = Math.floor(z / CELL);
+  return i < -N / 2 || k < -N / 2 || i >= N / 2 || k >= N / 2 ? -1 : at(i, k);
+};
+const col = (q) => (q % N) - N / 2;
+const row = (q) => Math.floor(q / N) - N / 2;
 
 /** Distance from a point to a polyline [[x, z], ...]. */
 export function polyDist(pts, x, z) {
@@ -26,8 +41,9 @@ export const blob = (x, z, cx, cz, rx, rz, rough = 0.12, seed = 0, pow = 2.6) =>
   (noise(x * 0.55, z * 0.55, seed) - 0.5) * rough * 2;
 
 /**
- * One floating island. Terrain and still props are baked into chunks a few units wide,
- * so a whole island is a couple of dozen draw calls and every chunk can fly on its own.
+ * One floating island. Terrain and still props are baked into chunks a few units wide, so
+ * every chunk can fly on its own. What it is made of is only turned into triangles by
+ * `raise`, which works in small steps and can wait until the island is needed.
  */
 export class Island {
   constructor(ctx, id, index) {
@@ -40,169 +56,162 @@ export class Island {
     this.ticks = [];
     this.solids = [];
     this.pops = [];
-    this.liquids = [];
-    this.anchors = {};
     this.state = 'down';
     this.t = 0;
     this.R = rng(index * 997 + 13);
-    this.H = new Map();
-    this.wet = new Set();
+    this.cells = null;
+    this.pool = null;
+    this.built = false;
+    this.moving = false;
   }
 
   // ---- terrain ---------------------------------------------------------------
 
+  /** Describe the ground. It is only worked out once something asks about it. */
   land(spec) {
-    const { x0, x1, z0, z1, mask, height = () => 0, top, soil, water = () => false, depth, lip = 0.3 } = spec;
-    const v = (this.terra ??= new Vox());
-    const H = this.H;
-    const i0 = Math.floor(x0 / CELL);
-    const i1 = Math.ceil(x1 / CELL);
-    const k0 = Math.floor(z0 / CELL);
-    const k1 = Math.ceil(z1 / CELL);
-    const cells = [];
-    const id = (i, k) => i * 4096 + k;
-    for (let k = k0; k < k1; k++)
-      for (let i = i0; i < i1; i++) {
+    this.spec = spec;
+    return this;
+  }
+  survey() {
+    const { x0, x1, z0, z1, mask, height = () => 0, water = () => false } = this.spec;
+    const H = (this.H = new Int8Array(N * N).fill(NONE)); // surface height of each cell
+    const wet = (this.wet = new Uint8Array(N * N));
+    const cells = (this.cells = []); // the cells that have ground
+    for (let k = Math.floor(z0 / CELL); k < Math.ceil(z1 / CELL); k++)
+      for (let i = Math.floor(x0 / CELL); i < Math.ceil(x1 / CELL); i++) {
         const x = (i + 0.5) * CELL;
         const z = (k + 0.5) * CELL;
         if (!mask(x, z)) continue;
-        const wet = !!water(x, z);
-        const h = wet ? -2 : Math.round(height(x, z));
-        H.set(id(i, k), h);
-        if (wet) this.wet.add(id(i, k));
-        cells.push([i, k, x, z, h, wet]);
+        const q = at(i, k);
+        if (water(x, z)) {
+          wet[q] = 1;
+          H[q] = -2;
+        } else H[q] = Math.round(height(x, z));
+        cells.push(q);
       }
-    // distance to the rim, for how deep the rock hangs
-    const rim = this.flood(cells.map((c) => [c[0], c[1]]), (i, k) => !H.has(id(i, k)), 8);
-    for (const [i, k, x, z, h, wet] of cells) {
-      const r = rim.get(id(i, k)) ?? 8;
-      const d = depth
-        ? depth(x, z, r)
-        : 7 + Math.min(r, 6) * 0.9 + Math.floor(noise(x * 0.7, z * 0.7, 5) * 7) + (hash(i, k, 3) > 0.86 ? 3 : 0);
-      const bottom = h - Math.max(3, Math.round(d));
-      for (let j = h - 1; j >= bottom; j--) {
-        const under = h - 1 - j;
-        let c;
-        if (under === 0) c = top(x, z, h, wet);
-        else if (under === 1 && !wet && hash(i, k, 9) < lip) c = top(x, z, h, wet);
-        else c = soil(x, j * CELL, z, under, i, j, k);
-        v.set(i, j, k, c);
-      }
-    }
-    return this;
   }
 
-  /** Breadth-first distance (in cells) from every listed cell to the nearest cell where edge() holds. */
+  /** Steps from every listed cell to the nearest cell where edge() holds, 255 if beyond max. */
   flood(cells, edge, max = 12) {
-    const id = (i, k) => i * 4096 + k;
-    const inside = new Set(cells.map(([i, k]) => id(i, k)));
-    const dist = new Map();
+    const dist = new Uint8Array(N * N).fill(255);
+    const inside = new Uint8Array(N * N);
+    for (const q of cells) inside[q] = 1;
     let front = [];
-    for (const [i, k] of cells) {
-      for (const [a, b] of N4) {
-        if (!inside.has(id(i + a, k + b)) && edge(i + a, k + b)) {
-          dist.set(id(i, k), 0);
-          front.push([i, k]);
-          break;
-        }
+    for (const q of cells)
+      if (NEXT.some((n) => !inside[q + n] && edge(q + n))) {
+        dist[q] = 0;
+        front.push(q);
       }
-    }
     for (let d = 1; d <= max && front.length; d++) {
       const next = [];
-      for (const [i, k] of front)
-        for (const [a, b] of N4) {
-          const q = id(i + a, k + b);
-          if (inside.has(q) && !dist.has(q)) {
-            dist.set(q, d);
-            next.push([i + a, k + b]);
+      for (const q of front)
+        for (const n of NEXT)
+          if (inside[q + n] && dist[q + n] === 255) {
+            dist[q + n] = d;
+            next.push(q + n);
           }
-        }
       front = next;
     }
     return dist;
   }
 
+  /** The solid ground. Colours are worked out later, and only for blocks that show. */
+  terrain() {
+    const { H, wet, cells, spec } = this;
+    const { top, soil, depth, lip = 0.3 } = spec;
+    // distance to the rim decides how deep the rock hangs
+    const rim = this.flood(cells, (q) => H[q] === NONE, 8);
+    const low = new Int16Array(cells.length);
+    let [i0, i1, k0, k1, y0, y1] = [99, -99, 99, -99, 99, -99];
+    cells.forEach((q, n) => {
+      const i = col(q);
+      const k = row(q);
+      const h = H[q];
+      const r = rim[q] === 255 ? 8 : rim[q];
+      const x = (i + 0.5) * CELL;
+      const z = (k + 0.5) * CELL;
+      const d = depth
+        ? depth(x, z, r)
+        : 7 + Math.min(r, 6) * 0.9 + Math.floor(noise(x * 0.7, z * 0.7, 5) * 7) + (hash(i, k, 3) > 0.86 ? 3 : 0);
+      low[n] = h - Math.max(3, Math.round(d));
+      i0 = Math.min(i0, i);
+      i1 = Math.max(i1, i + 1);
+      k0 = Math.min(k0, k);
+      k1 = Math.max(k1, k + 1);
+      y0 = Math.min(y0, low[n]);
+      y1 = Math.max(y1, h);
+    });
+    const vox = new Vox().room(i0, y0, k0, i1, y1, k1);
+    cells.forEach((q, n) => vox.pillar(col(q), row(q), low[n], H[q]));
+    const color = (i, j, k) => {
+      const q = at(i, k);
+      const h = H[q];
+      const x = (i + 0.5) * CELL;
+      const z = (k + 0.5) * CELL;
+      const d = h - 1 - j;
+      return d === 0 || (d === 1 && !wet[q] && hash(i, k, 9) < lip) ? top(x, z, h, !!wet[q]) : soil(x, j * CELL, z, d, i, j, k);
+    };
+    return { vox, color };
+  }
+
   /** Surface height at a local point, or null over empty air. */
   heightAt(x, z) {
-    const q = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+    if (!this.cells) this.survey();
+    const q = under(x, z);
+    if (q < 0) return null;
     const d = this.decks?.get(q);
     if (d !== undefined && this.state !== 'down') return d;
-    const h = this.H.get(q);
-    if (h === undefined) return null;
-    return this.wet.has(q) ? -0.2 : h * CELL;
+    const h = this.H[q];
+    if (h === NONE) return null;
+    return this.wet[q] ? -0.2 : h * CELL;
   }
   /** Mark a cell as walkable at height y, for rafts and other things that float. */
   deck(x, z, y) {
-    (this.decks ??= new Map()).set(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), y);
+    (this.decks ??= new Map()).set(under(x, z), y);
   }
   isWet(x, z) {
-    if (this.decks?.has(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL))) return false;
-    return this.wet.has(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL));
+    if (!this.cells) this.survey();
+    const q = under(x, z);
+    return q >= 0 && !this.decks?.has(q) && !!this.wet[q];
   }
 
-  /** Fill everything marked wet with a liquid surface; sheets pour off any open edge. */
-  fill(material, { level = -0.22, fall = 7 } = {}) {
-    const id = (i, k) => i * 4096 + k;
-    const cells = [...this.wet].map((q) => {
-      const k = ((q % 4096) + 4096 + 2048) % 4096 - 2048;
-      return [Math.round((q - k) / 4096), k];
-    });
-    const shore = this.flood(cells, (i, k) => this.H.has(id(i, k)), 14);
-    const at = (i, k) => (this.wet.has(id(i, k)) ? (shore.get(id(i, k)) ?? 14) + 0.5 : null);
-    const buf = new Map();
-    const push = (chunk, quad, sh) => {
-      if (!buf.has(chunk)) buf.set(chunk, { p: [], n: [], s: [], i: [] });
-      const b = buf.get(chunk);
-      const o = b.p.length / 3;
-      for (const v of quad.v) b.p.push(...v);
-      for (let q = 0; q < 4; q++) b.n.push(...quad.n);
-      b.s.push(...sh);
-      b.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    };
+  /** Fill everything marked wet with a liquid. See Liquid for the colours. */
+  fill(colors) {
+    this.pool = colors;
+    return this;
+  }
+  /** The liquid's surface; sheets pour off any open edge. */
+  surface({ level = -0.22, fall = 7 } = {}) {
+    const { H, wet } = this;
+    const dry = (q) => H[q] !== NONE;
+    const cells = this.cells.filter((q) => wet[q]);
+    const shore = this.flood(cells, dry, 14);
     // smooth corner distance: average of the wet cells that touch it, 0 when land does
-    const corner = (i, k) => {
+    const corner = (q) => {
       let s = 0;
       let n = 0;
-      for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
-        const v = at(i + a, k + b);
-        if (v === null) {
-          if (this.H.has(id(i + a, k + b))) return 0;
-        } else {
-          s += v;
+      for (const o of [0, -1, -N, -N - 1]) {
+        if (wet[q + o]) {
+          s += (shore[q + o] === 255 ? 14 : shore[q + o]) + 0.5;
           n++;
-        }
+        } else if (dry(q + o)) return 0;
       }
       return n ? s / n : 0;
     };
-    for (const [i, k] of cells) {
-      const x = i * CELL;
-      const z = k * CELL;
-      const c = this.chunkAt(x + 0.25, z + 0.25);
-      push(
-        c,
-        { v: [[x, level, z], [x, level, z + CELL], [x + CELL, level, z + CELL], [x + CELL, level, z]], n: [0, 1, 0] },
-        [corner(i, k), corner(i, k + 1), corner(i + 1, k + 1), corner(i + 1, k)]
-      );
-      const e = 0.07;
-      const b = level - fall;
-      const xl = this.H.has(id(i - 1, k)) ? x : x - e;
-      if (!this.H.has(id(i, k + 1)))
-        push(c, { v: [[xl, b, z + CELL + e], [x + CELL, b, z + CELL + e], [x + CELL, level, z + CELL + e], [xl, level, z + CELL + e]], n: [0, 0, 1] }, [-1, -1, -1, -1]);
-      if (!this.H.has(id(i - 1, k)))
-        push(c, { v: [[x - e, b, z], [x - e, b, z + CELL + (this.H.has(id(i, k + 1)) ? 0 : e)], [x - e, level, z + CELL + (this.H.has(id(i, k + 1)) ? 0 : e)], [x - e, level, z]], n: [-1, 0, 0] }, [-1, -1, -1, -1]);
+    const out = [];
+    const e = 0.07;
+    const b = level - fall;
+    for (const q of cells) {
+      const x = col(q) * CELL;
+      const z = row(q) * CELL;
+      const part = this.chunkAt(x + 0.25, z + 0.25).obj;
+      out.push([part, 0, [[x, level, z], [x, level, z + CELL], [x + CELL, level, z + CELL], [x + CELL, level, z]], [corner(q), corner(q + N), corner(q + N + 1), corner(q + 1)]]);
+      const front = z + CELL + (dry(q + N) ? 0 : e);
+      const left = x - (dry(q - 1) ? 0 : e);
+      if (!dry(q + N)) out.push([part, 1, [[left, b, front], [x + CELL, b, front], [x + CELL, level, front], [left, level, front]], null]);
+      if (!dry(q - 1)) out.push([part, 2, [[x - e, b, z], [x - e, b, front], [x - e, level, front], [x - e, level, z]], null]);
     }
-    for (const [chunk, b] of buf) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
-      g.setAttribute('aShore', new THREE.Float32BufferAttribute(b.s, 1));
-      g.setIndex(b.i);
-      const m = new THREE.Mesh(g, material);
-      m.receiveShadow = true;
-      chunk.obj.add(m);
-    }
-    this.wet.size && this.liquids.push(material);
-    return this;
+    return out;
   }
 
   // ---- props -----------------------------------------------------------------
@@ -213,9 +222,12 @@ export class Island {
     const k = `${a},${b}`;
     let c = this.chunks.get(k);
     if (!c) {
-      const obj = new THREE.Group();
+      const obj = new Part(null);
+      obj.baked = [];
+      obj.visible = false;
       this.group.add(obj);
-      c = { obj, geo: new Geo(1024), a, b, cx: (a + 0.5) * CHUNK, cz: (b + 0.5) * CHUNK, bump: new Spring(0, 170, 9), landed: false };
+      c = { obj, a, b, cx: (a + 0.5) * CHUNK, cz: (b + 0.5) * CHUNK, bump: new Spring(0, 170, 9), landed: false };
+      obj.front = c.cz;
       this.chunks.set(k, c);
     }
     return c;
@@ -225,17 +237,19 @@ export class Island {
   put(vox, x, z, { y = 0, s = 0.125, rot = 0, abs = false, solid = 0, jitter = 0.05, ao = true } = {}) {
     const g = abs ? 0 : (this.heightAt(x, z) ?? 0);
     const v = rot ? vox.rot(rot) : vox;
-    this.chunkAt(x, z).geo.add(v, { x, y: g + y, z, s, jitter, ao });
+    this.bake(v, x, z, { x, y: g + y, z, s, jitter, ao });
     if (solid) this.solids.push([x, z, solid]);
     return this;
   }
 
-  /** A part that can move: returns a Mesh, not yet placed. */
+  /** Bake a model into whichever chunk is at x, z. */
+  bake(vox, x, z, opts) {
+    this.chunkAt(x, z).obj.baked.push([vox, opts]);
+  }
+
+  /** A part that can move, not yet placed. Takes a model, or the shape of another part to share it. */
   mesh(vox, opts = {}) {
-    const m = new THREE.Mesh(vox instanceof THREE.BufferGeometry ? vox : voxGeometry(vox, opts), opts.mat || MAT.vox);
-    m.castShadow = opts.shadow !== false;
-    m.receiveShadow = true;
-    return m;
+    return new Part(vox instanceof Shape ? vox : new Shape(vox, opts), { casts: opts.shadow !== false });
   }
 
   /** Attach an object to the ground under it so it rides that chunk. */
@@ -286,74 +300,37 @@ export class Island {
 
   // ---- life cycle --------------------------------------------------------------
 
-  finish() {
-    if (this.terra) {
-      const inChunk = new Map();
-      const cellsPer = CHUNK / CELL;
-      for (const [q] of this.H) {
-        const k = ((q % 4096) + 4096 + 2048) % 4096 - 2048;
-        const i = Math.round((q - k) / 4096);
-        const c = this.chunkAt((i + 0.5) * CELL, (k + 0.5) * CELL);
-        inChunk.set(c, true);
-      }
-      // sort terrain cells into chunk-sized models once, then mesh each against the whole
-      const parts = new Map();
-      this.terra.each((x, y, z, col) => {
-        const c = this.chunkAt((x + 0.5) * CELL, (z + 0.5) * CELL);
-        if (!parts.has(c)) parts.set(c, []);
-        parts.get(c).push(x, y, z, col);
-      });
-      const whole = this.terra;
-      const same = (v) => Math.floor(v / cellsPer);
-      for (const [c, list] of parts) {
-        const view = {
-          m: whole.m,
-          each(fn) {
-            for (let i = 0; i < list.length; i += 4) fn(list[i], list[i + 1], list[i + 2], list[i + 3]);
-          },
-        };
-        c.geo.add(view, {
-          s: CELL,
-          jitter: 0.035,
-          wall: (i, j, k, a, b, d) => same(i) !== same(a) || same(k) !== same(d),
-        });
-      }
+  /** Turn everything into something that can be drawn, in small steps. */
+  *raise() {
+    if (!this.cells) this.survey();
+    const { vox, color } = this.terrain();
+    const seen = new Set();
+    for (const q of this.cells) {
+      const c = this.chunkAt((col(q) + 0.5) * CELL, (row(q) + 0.5) * CELL);
+      if (seen.has(c)) continue;
+      seen.add(c);
+      const i = c.a * PER;
+      const k = c.b * PER;
+      c.obj.ground = { vox, color, s: CELL, jitter: 0.035, cells: [i, i + PER, k, k + PER] };
     }
-    let quads = 0;
-    for (const c of this.chunks.values()) {
-      quads += c.geo.n;
-      if (c.geo.n) {
-        const m = new THREE.Mesh(c.geo.build(), MAT.land);
-        m.castShadow = m.receiveShadow = true;
-        c.obj.add(m);
-      }
-      c.geo = null;
-      c.obj.visible = false;
-    }
-    this.quads = quads;
-    this.terra = null;
-    return this;
+    yield;
+    this.batch = new Batch(this.ctx.stage, this.group);
+    yield* this.batch.build();
+    if (this.pool) this.batch.liquid = new Liquid(this.ctx.stage, this.pool, this.surface());
+    this.built = true;
   }
 
   /** How far the ground reaches above and below the island's origin on screen, in world units. */
   extent(upv) {
+    if (!this.cells) this.survey();
     let hi = -1e9;
     let lo = 1e9;
-    for (const [q] of this.H) {
-      const k = ((q % 4096) + 4096 + 2048) % 4096 - 2048;
-      const i = Math.round((q - k) / 4096);
-      const s = (i + 0.5) * CELL * upv.x + (k + 0.5) * CELL * upv.z;
+    for (const q of this.cells) {
+      const s = (col(q) + 0.5) * CELL * upv.x + (row(q) + 0.5) * CELL * upv.z;
       if (s > hi) hi = s;
       if (s < lo) lo = s;
     }
     return { up: hi, down: -lo };
-  }
-
-  /** Show everything at once (for pictures), or hide it again. */
-  expose(on) {
-    for (const c of this.chunks.values()) c.obj.visible = on;
-    for (const p of this.pops) p.obj.scale.setScalar(on ? p.to : 0.0001);
-    this.group.visible = true;
   }
 
   /** Send every chunk up from below the screen. */
@@ -397,8 +374,10 @@ export class Island {
     this.t += this.state === 'rising' ? this.ctx.wall : dt;
     if (this.state === 'down') return;
     const { ctx } = this;
+    this.moving = false;
     for (const c of this.chunks.values()) {
       if (!c.landed) {
+        this.moving = true;
         const k = (this.t - c.delay) / c.dur;
         if (k < 0) continue;
         c.obj.visible = true;
@@ -428,6 +407,7 @@ export class Island {
           c.obj.position.y = 0;
           c.bump.x = c.bump.v = 0;
         }
+        if (c.obj.position.y) this.moving = true;
       }
     }
     if (this.state === 'rising' && this.t > this.span + 0.1) this.state = 'up';
@@ -473,28 +453,12 @@ export class Island {
   }
 }
 
-const N4 = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
-
-/** Thin straight rod between two points (cables, tendons, ropes). */
-export function rod(a, b, r, color) {
-  const d = new THREE.Vector3().subVectors(b, a);
-  const m = new THREE.Mesh(BOX, flat(color));
-  m.scale.set(r, d.length(), r);
-  m.position.copy(a).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(Y, d.normalize());
-  return m;
-}
+/** Stretch a cube into a thin straight rod between two points (cables, tendons, ropes). */
 export function setRod(m, a, b, r) {
   _d.subVectors(b, a);
   m.scale.set(r, Math.max(0.001, _d.length()), r);
   m.position.copy(a).addScaledVector(_d, 0.5);
   m.quaternion.setFromUnitVectors(Y, _d.normalize());
 }
-const BOX = new THREE.BoxGeometry(1, 1, 1);
 const Y = new THREE.Vector3(0, 1, 0);
 const _d = new THREE.Vector3();
