@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" class="is-booting">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Joshua Cai - Mechatronics Engineering, SFU</title>
+    <meta
+      name="description"
+      content="Joshua Cai is a mechatronics engineering student at Simon Fraser University. Drone ammunition lead at SFU Ascension Robotics, builder of a 22-DOF tendon-driven robotic hand and a self-play game AI."
+    />
+    <meta name="theme-color" content="#06080a" />
+    <meta property="og:title" content="Joshua Cai - Mechatronics Engineering, SFU" />
+    <meta
+      property="og:description"
+      content="A factory line that builds a portfolio: drone ammunition systems, a 22-DOF robotic hand, and a self-play game AI."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // Decide on motion before first paint: the system setting, unless the visitor chose with ?motion=
+      (function () {
+        var m = new URLSearchParams(location.search).get('motion');
+        var reduce = m ? m === 'reduce' : matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduce) document.documentElement.classList.add('is-reduced');
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="?plain=1">Skip the 3D tour and read the plain text version</a>
+
+    <canvas id="gl" aria-hidden="true"></canvas>
+
+    <div id="loader" role="status" aria-live="polite">
+      <div class="loader__slats" aria-hidden="true"></div>
+      <div class="loader__inner">
+        <p class="loader__status" id="loader-status">Powering the line</p>
+        <p class="loader__count" aria-hidden="true"><span id="loader-count">000</span></p>
+        <div class="loader__actions" id="loader-actions" hidden>
+          <button class="btn btn--primary" id="start-sound" type="button">Start shift</button>
+          <button class="btn" id="start-muted" type="button">Start muted</button>
+        </div>
+        <p class="loader__note" id="loader-note" hidden>Best with sound. Scroll drives the line.</p>
+        <p class="loader__note loader__note--motion" id="loader-motion" hidden>
+          Your device asks for reduced motion, so the camera moves in calm steps.
+          <a href="?motion=full">Switch to full motion</a>
+        </p>
+      </div>
+    </div>
+
+    <header class="top" id="top">
+      <a class="top__mark" href="#" id="mark" aria-label="Joshua Cai, back to start">Joshua Cai</a>
+      <div class="top__actions">
+        <a class="top__link" href="?motion=full" id="motion-link" hidden>Full motion</a>
+        <a class="top__link" href="?plain=1" id="plain-link">Plain view</a>
+        <a class="top__link top__link--cta" href="#contact" id="contact-link">Get in touch</a>
+        <button class="icon-btn" id="sound-toggle" type="button" aria-pressed="false" aria-label="Sound off. Turn sound on"></button>
+      </div>
+    </header>
+
+    <main id="hud"></main>
+
+    <p class="telemetry" id="telemetry" aria-hidden="true"></p>
+    <nav class="rail" id="rail" aria-label="Stations on the line"></nav>
+
+    <div id="track" aria-hidden="true"></div>
+
+    <noscript>
+      <div class="noscript">
+        <h1>Joshua Cai</h1>
+        <p>Mechatronics Systems Engineering student at Simon Fraser University.</p>
+        <p>
+          Drone Ammunition Lead at SFU Ascension Robotics. Building a 22-DOF tendon-driven robotic hand. Trained a
+          self-play reinforcement learning agent for a Unity recreation of Duck Game.
+        </p>
+        <p><a href="mailto:joshuacai2007@gmail.com">joshuacai2007@gmail.com</a></p>
+        <p>This site is a 3D experience and needs JavaScript to run.</p>
+      </div>
+    </noscript>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
