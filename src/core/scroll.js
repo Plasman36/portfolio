@@ -2,91 +2,58 @@ import Lenis from 'lenis';
 import { clamp } from './utils.js';
 
 /**
- * Turns the page scroll into one "line position" u:
- *   integer part  = station index
- *   fraction      = progress through that station
- * Station lengths come from real DOM spacers, so the native scrollbar,
- * keyboard, touch and deep links all keep working.
+ * Turns page scroll into a position along the island chain: whole numbers are islands,
+ * fractions are the way between them. The page has real height, so the scrollbar,
+ * keyboard and touch all behave normally.
  */
 export class Scroll {
-  constructor({ track, smooth = true }) {
+  constructor(track, { smooth = true } = {}) {
     this.track = track;
-    this.spans = [...track.children];
-    this.bounds = [];
     this.y = 0;
     this.u = 0;
-    this.velocity = 0; // screens per second, signed
-    this.lenis = null;
-
-    if (smooth) {
-      this.lenis = new Lenis({
-        lerp: 0.085,
-        wheelMultiplier: 0.9,
-        smoothWheel: true,
-        syncTouch: false,
-      });
-    }
-    this.measure();
+    this.stops = [0, 1];
+    this.lenis = smooth ? new Lenis({ lerp: 0.1, wheelMultiplier: 1, smoothWheel: true, syncTouch: false }) : null;
   }
-
-  measure() {
-    const limit = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    this.limit = limit;
-    this.bounds = this.spans.map((s) => s.offsetTop);
-    this.bounds.push(limit);
+  /** stops: scroll offset in pixels at which each island is centred. */
+  setStops(stops) {
+    const u = this.u;
+    this.stops = stops;
+    this.track.style.height = `${Math.ceil(stops[stops.length - 1] + window.innerHeight)}px`;
     this.lenis?.resize();
+    return u;
   }
-
-  /** Call once per frame with the rAF timestamp (ms). */
-  update(time, dt) {
-    if (this.lenis) this.lenis.raf(time);
-    const y = this.lenis ? this.lenis.scroll : window.scrollY;
-    const vh = window.innerHeight || 1;
-    const v = dt > 0 ? (y - this.y) / vh / dt : 0;
-    this.velocity += (v - this.velocity) * Math.min(1, dt * 10);
-    this.y = y;
-    this.u = this.yToU(y);
+  toY(u) {
+    const s = this.stops;
+    const c = clamp(u, 0, s.length - 1);
+    const i = Math.min(s.length - 2, Math.floor(c));
+    return s[i] + (c - i) * (s[i + 1] - s[i]);
   }
-
-  yToU(y) {
-    const b = this.bounds;
-    const n = b.length - 1;
-    if (y <= b[0]) return 0;
-    if (y >= b[n]) return n;
-    for (let i = 0; i < n; i++) {
-      if (y < b[i + 1]) return i + (y - b[i]) / Math.max(1, b[i + 1] - b[i]);
-    }
-    return n;
+  toU(y) {
+    const s = this.stops;
+    for (let i = 0; i < s.length - 1; i++) if (y < s[i + 1]) return i + Math.max(0, y - s[i]) / (s[i + 1] - s[i]);
+    return s.length - 1;
   }
-
-  uToY(u) {
-    const b = this.bounds;
-    const n = b.length - 1;
-    const c = clamp(u, 0, n);
-    const i = Math.min(n - 1, Math.floor(c));
-    return b[i] + (c - i) * (b[i + 1] - b[i]);
+  update(ms) {
+    this.lenis?.raf(ms);
+    this.y = this.lenis ? this.lenis.animatedScroll : window.scrollY;
+    this.u = this.toU(this.y);
   }
-
-  /** Jump (immediate) or glide to a line position. */
-  toU(u, { immediate = false, duration = 2.2 } = {}) {
-    const y = this.uToY(u);
+  go(u, { now = false } = {}) {
+    const y = this.toY(u);
     if (this.lenis) {
+      const far = Math.abs(u - this.u);
       this.lenis.scrollTo(y, {
-        immediate,
-        duration,
+        immediate: now,
         force: true,
+        duration: clamp(0.9 + far * 0.45, 0.9, 3.4),
         easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
       });
-    } else {
-      window.scrollTo({ top: y, behavior: immediate ? 'instant' : 'smooth' });
-    }
-    if (immediate) {
+    } else window.scrollTo({ top: y, behavior: 'instant' });
+    if (now) {
       this.y = y;
-      this.u = this.yToU(y);
-      this.velocity = 0;
+      this.u = u;
     }
   }
-
   stop() {
     this.lenis?.stop();
   }

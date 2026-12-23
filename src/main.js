@@ -1,475 +1,334 @@
-import '@fontsource-variable/archivo/wdth.css';
-import '@fontsource-variable/geist/wght.css';
-import '@fontsource-variable/geist-mono/wght.css';
-import './ui/styles.css';
-
 import * as THREE from 'three';
-import { Gfx, detectTier, hasWebGL2 } from './core/gfx.js';
+import '@fontsource-variable/rubik/wght.css';
+import './ui/styles.css';
+import './ui/cv.css';
+import { Stage } from './core/stage.js';
 import { Scroll } from './core/scroll.js';
-import { Rig } from './core/rig.js';
-import { AudioEngine } from './core/audio.js';
-import { clamp, range } from './core/utils.js';
-import { STATIONS } from './content.js';
-import { createMaterials, PALETTE } from './world/materials.js';
-import { Hall, Floor, buildEnvironment, LINE, stationZ } from './world/hall.js';
-import { Line, gateZ } from './world/line.js';
-import { Lights } from './world/lights.js';
-import { Sparks, Dust } from './world/particles.js';
-import { STATION_CLASSES } from './world/stations/index.js';
-import { Hud, renderPlain } from './ui/hud.js';
+import { Audio } from './core/audio.js';
+import { Pointer } from './core/pointer.js';
+import { MAT, U, flat } from './core/materials.js';
+import { Spring, clamp, damp, lerp } from './core/utils.js';
+import { World } from './world/world.js';
+import { Particles } from './world/particles.js';
+import { Creatures } from './world/creatures.js';
+import { BUILDERS } from './islands/index.js';
+import { Hud } from './ui/hud.js';
+import { GALLERY, ISLANDS } from './content.js';
 
-const params = new URLSearchParams(location.search);
-// ?motion=full|reduce overrides the system setting (handy when testing either mode)
-const REDUCED = params.has('motion') ? params.get('motion') === 'reduce' : matchMedia('(prefers-reduced-motion: reduce)').matches;
-// ?q=<tier> or ?dpr=<n> pins quality, so the adaptive resolution stays out of the way
-const PINNED = params.has('q') || params.has('dpr');
-const JUMP = params.has('p') ? parseFloat(params.get('p')) : null;
-const html = document.documentElement;
+const root = document.documentElement;
+const Q = new URLSearchParams(location.search);
+const reduced = root.classList.contains('is-reduced');
+const small = Math.min(screen.width, screen.height) < 700;
+const quality = Q.get('q') || (small || (navigator.hardwareConcurrency || 4) <= 4 ? 'mid' : 'high');
+const plain = './resume.html';
 
-// Reduced motion is honoured by default; this link lets a visitor opt in to (or back out of) the full ride.
-const SYSTEM_REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const motionLink = document.getElementById('motion-link');
-if (motionLink && (SYSTEM_REDUCED || params.has('motion'))) {
-  const q = new URLSearchParams(location.search);
-  q.set('motion', REDUCED ? 'full' : 'reduce');
-  q.delete('plain');
-  motionLink.href = '?' + q.toString();
-  motionLink.textContent = REDUCED ? 'Full motion' : 'Reduce motion';
-  motionLink.hidden = false;
-  // the start screen says why the ride is calm, and offers the way out
-  const note = document.getElementById('loader-motion');
-  if (note && REDUCED) {
-    note.querySelector('a').href = motionLink.href;
-    note.dataset.show = '1';
-  }
-}
-
-// rAF, but never stalls if the tab is in the background while loading
-const nextFrame = () =>
-  new Promise((r) => {
-    let done = false;
-    const go = () => {
-      if (!done) {
-        done = true;
-        r();
-      }
-    };
-    requestAnimationFrame(go);
-    setTimeout(go, 60);
-  });
-
-if (params.has('plain') || !hasWebGL2()) {
-  renderPlain({ canRun3d: hasWebGL2() });
-} else {
-  boot().catch((err) => {
-    console.error('[line] failed to start, falling back to plain view', err);
-    renderPlain({ canRun3d: false });
-  });
-}
+boot().catch((e) => {
+  // no WebGL (or something broke while building): the text version always works
+  console.error(e);
+  if (!import.meta.env.DEV) location.replace(plain);
+});
 
 async function boot() {
-  html.classList.add('is-locked');
-  const loaderEl = document.getElementById('loader');
-  const countEl = document.getElementById('loader-count');
-  const statusEl = document.getElementById('loader-status');
-  let shown = 0;
-  let goal = 0;
-  const progress = (p, label) => {
-    goal = p;
-    if (label) statusEl.textContent = label;
-  };
-  const countTimer = setInterval(() => {
-    shown += Math.max(1, (goal - shown) * 0.2);
-    shown = Math.min(goal, shown);
-    countEl.textContent = String(Math.round(shown)).padStart(3, '0');
-  }, 30);
-
-  // scroll track: one spacer per station
-  const track = document.getElementById('track');
-  for (const s of STATIONS) {
-    const d = document.createElement('div');
-    d.style.height = `${s.len * 100}vh`;
-    track.appendChild(d);
-  }
-
-  const canvas = document.getElementById('gl');
-  const tierName = detectTier();
-  const gfx = new Gfx(canvas, tierName);
-  if (params.has('dpr')) gfx.setDpr(clamp(parseFloat(params.get('dpr')) || 1, 0.5, 2));
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PALETTE.bg);
-  scene.fog = new THREE.FogExp2(PALETTE.fog, 0.0205);
-  const camera = new THREE.PerspectiveCamera(40, gfx.width / gfx.height, 0.1, 420);
-  camera.layers.enable(1); // layer 1: things the floor mirror should skip
-
-  progress(6, 'Pouring the floor');
-  await nextFrame();
-
-  const { mats, tex } = createMaterials();
-  scene.environment = buildEnvironment(gfx.renderer);
-  scene.environmentIntensity = 0.55;
-
-  const audio = new AudioEngine();
-  const pointer = { x: 0, y: 0, down: false, moved: 0 };
-  const ctx = {
-    scene,
-    camera,
-    gfx,
-    mats,
-    tex,
-    tier: gfx.tier,
-    audio,
-    pointer,
-    reduced: REDUCED,
-    time: 0,
-    dt: 0,
-    velocity: 0,
-    intro: 0,
-    mix: { servo: 0, servoPitch: 0.5, weld: 0, rotor: 0 },
-    // shared uniforms: every particle shader reads the same clock and point scale
-    uTime: { value: 0 },
-    uPointScale: { value: 1000 },
+  history.scrollRestoration = 'manual';
+  const ctx = { reduced, quality };
+  const stage = (ctx.stage = new Stage(document.getElementById('gl'), { quality, dpr: +Q.get('dpr') || 0 }));
+  const audio = (ctx.audio = new Audio());
+  const particles = (ctx.particles = new Particles(stage.scene));
+  const wide = !stage.portrait;
+  ctx.burst = (isl, x, y, z, n, color, opts) => {
+    if (reduced || !isl.near) return;
+    const p = isl.group.position;
+    particles.burst(p.x + x, y, p.z + z, n, color, opts);
   };
 
-  const hall = new Hall(ctx);
-  scene.add(hall.group);
-  const floor = new Floor(ctx);
-  scene.add(floor.mesh);
-  const line = new Line(ctx);
-  scene.add(line.group);
-  ctx.hall = hall;
-  ctx.line = line;
-
-  const sparks = new Sparks(ctx);
-  scene.add(sparks.object);
-  ctx.sparks = sparks;
-  const dust = new Dust(ctx);
-  scene.add(dust.object);
-
-  progress(18, 'Raising the steel');
-  await nextFrame();
-
-  const rig = new Rig(camera);
-  ctx.rig = rig;
-
-  const labels = ['Casting the letters', 'Loading the tool wall', 'Assembling the drone', 'Stacking the blocks', 'Wiring the hand', 'Training the bots', 'Opening the dock'];
-  const stations = [];
-  for (let i = 0; i < STATION_CLASSES.length; i++) {
-    progress(18 + ((i + 1) / STATION_CLASSES.length) * 56, labels[i]);
-    await nextFrame();
-    const s = new STATION_CLASSES[i](ctx, i);
-    if (s.init) await s.init();
-    scene.add(s.group);
-    stations.push(s);
-    rig.addShots(i, s.origin, s.shots());
+  // ---- build, one island per frame so the loading blocks can fill in -------------------
+  const blocks = [...document.querySelectorAll('#load li')];
+  const breathe = () => new Promise((r) => setTimeout(r));
+  const islands = [];
+  const built = [];
+  for (const [i, b] of BUILDERS.entries()) {
+    await breathe();
+    const t0 = performance.now();
+    islands.push(b.build(ctx, i));
+    built.push(Math.round(performance.now() - t0));
+    blocks[i]?.classList.add('is-on');
   }
-  ctx.stations = stations;
-  rig.finalize(camera.aspect);
+  await breathe();
 
-  const lights = new Lights(scene, stations, gfx.tier);
-  ctx.lights = lights;
+  const world = (ctx.world = new World(ctx, islands));
+  const scroll = (ctx.scroll = new Scroll(document.getElementById('track'), { smooth: !reduced }));
+  const pointer = (ctx.pointer = new Pointer(ctx, world));
+  const hud = (ctx.hud = new Hud(ctx, (i) => scroll.go(i)));
+  const beasts = (ctx.creatures = new Creatures(ctx, world, ISLANDS.map((d) => d.creature)));
 
-  progress(80, 'Painting the signs');
-  try {
-    await Promise.race([
-      Promise.all([
-        document.fonts.load('800 64px "Archivo Variable"'),
-        document.fonts.load('500 32px "Geist Mono Variable"'),
-        document.fonts.ready,
-      ]),
-      new Promise((r) => setTimeout(r, 2500)),
-    ]);
-  } catch {
-    /* fall back to system fonts on the signs */
-  }
-  line.addSigns();
-  for (const s of stations) s.addFloorMark();
-  for (const s of stations) s.onFonts?.();
-
-  progress(88, 'Warming the lamps');
-  await nextFrame();
-  gfx.setup(scene, camera);
-  floor.resize(gfx.width, gfx.height, gfx.dpr);
-
-  const scroll = new Scroll({ track, smooth: !REDUCED });
-  scroll.stop();
-
-  const hud = new Hud({
-    onNav: (k) => {
-      const target = k === 0 ? 0 : k + 0.1;
-      const far = Math.abs(target - scroll.u);
-      scroll.toU(target, { immediate: REDUCED, duration: clamp(1.1 + far * 0.55, 1.2, 3.4) });
-      audio.play('confirm');
-    },
-    onSound: () => {
-      if (!audio.ready) audio.init();
-      audio.setEnabled(!audio.enabled);
-      hud.setSound(audio.enabled);
-    },
-    onTick: (name) => audio.play(name),
+  // ---- pictures ----------------------------------------------------------------------
+  world.root.visible = true;
+  islands.forEach((isl, i) => {
+    const g = beasts.portrait(i);
+    g.position.set(900, 0, 900);
+    stage.scene.add(g);
+    hud.setPortrait(i, stage.shoot({ x: 900, y: 0.55, z: 900, span: 1.9, w: 96, h: 96, mood: isl.def.mood, show: [g] }));
+    g.removeFromParent();
   });
-
-  // compile every shader up front so the first scroll is smooth
-  camera.position.set(0, 3, 14);
-  camera.lookAt(0, 2, 0);
-  try {
-    await gfx.renderer.compileAsync(scene, camera);
-  } catch {
-    /* older drivers: shaders compile lazily instead */
-  }
-  floor.render(gfx.renderer, scene, camera);
-  gfx.render(0.016);
-
-  // ------------------------------------------------------------------ state
-  const zones = new Array(LINE.count).fill(false);
-  const powerZone = (k, time, instant) => {
-    if (zones[k]) return;
-    zones[k] = true;
-    const zHi = k === 0 ? LINE.zStart : stationZ(k) + LINE.spacing / 2;
-    const zLo = k === LINE.count - 1 ? LINE.zEnd : stationZ(k) - LINE.spacing / 2;
-    const times = hall.powerBank(zHi, zLo, time, { instant });
-    if (!instant) {
-      const seen = new Set();
-      for (const t0 of times) {
-        const key = Math.round(t0 * 20);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        audio.play('power', { delay: Math.max(0, t0 - time), gain: 0.8 });
+  const home = islands[0];
+  if (home.carousel) {
+    hud.linkCarousel(home.carousel);
+    GALLERY.forEach((it, i) => {
+      const put = (img) => {
+        const t = new THREE.CanvasTexture(img);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        home.carousel.setPicture(i, t);
+      };
+      if (it.src) {
+        const im = new Image();
+        im.onload = () => put(cover(im, 832, 624));
+        im.src = it.src;
+        return;
       }
+      const isl = islands.find((s) => s.shots?.[it.shot]);
+      if (!isl) return;
+      const s = isl.shots[it.shot];
+      for (const o of islands) o.group.visible = o === isl;
+      isl.expose(true);
+      put(stage.shoot({ x: isl.group.position.x + s.x, y: s.y, z: isl.group.position.z + s.z, span: s.span, w: 832, h: 624, mood: isl.def.mood, show: [world.root] }));
+      isl.expose(false);
+    });
+  }
+  for (const c of world.clouds) c.m.visible = true;
+
+  // ---- layout ------------------------------------------------------------------------
+  function layout() {
+    stage.resize();
+    if (stage.portrait === wide) {
+      // turned the phone round: the islands themselves are arranged differently
+      location.reload();
+      return;
     }
-  };
-
-  let state = 'loading'; // loading -> ready -> intro -> live
-  let introStart = 0;
-  let prevU = 0;
-  let prevStation = -1;
-  let prevCamZ = 0;
-  let snap = false; // debug jumps land instantly
-  let free = null;
-
-  const goLive = (instant) => {
-    state = 'live';
-    ctx.intro = 1;
-    html.classList.remove('is-booting', 'is-locked');
-    scroll.start();
-    hud.enabled = true;
-    if (instant) loaderEl.hidden = true;
-  };
-
-  const startIntro = (withSound) => {
-    if (state !== 'ready') return;
-    if (withSound) {
-      audio.init();
-      audio.setEnabled(true);
-      hud.setSound(true);
+    hud.layout(world);
+    const gaps = [];
+    const shifts = [];
+    if (wide) islands.forEach(() => gaps.push(24));
+    else {
+      const size = islands.map((isl, i) => {
+        const e = isl.extent(stage.upv);
+        const f = isl.def.focus;
+        isl.dock = e.down + 1.4;
+        const up = e.up + 3;
+        const all = up + isl.dock + hud.dockHeight(i) / stage.ppu + 62 / stage.ppu;
+        // centred when it fits; otherwise it rests with its top in view and the rest scrolls past
+        const view = stage.height / stage.ppu;
+        // (the last one rests on its end, so nothing is left below the fold)
+        const rest = all <= view ? all / 2 : i === islands.length - 1 ? all - view / 2 : view / 2;
+        shifts.push(rest - up + f[0] * stage.upv.x + f[1] * stage.upv.z);
+        return { all, rest };
+      });
+      for (let i = 0; i < size.length - 1; i++) gaps.push(size[i].all - size[i].rest + size[i + 1].rest);
     }
-    loaderEl.classList.add('is-open');
-    audio.play('shutter');
-    setTimeout(() => (loaderEl.hidden = true), 1500);
-    state = 'intro';
-    introStart = performance.now() / 1000;
-    if (REDUCED) {
-      powerZone(0, introStart, true);
-      goLive(false);
-    }
-  };
-
-  document.getElementById('start-sound').addEventListener('click', () => startIntro(true));
-  document.getElementById('start-muted').addEventListener('click', () => startIntro(false));
-
-  // ------------------------------------------------------------------ input
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
-    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-    pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
-    pointer.moved = performance.now();
-  });
-  canvas.addEventListener('pointerdown', (e) => {
-    pointer.down = true;
-    for (const s of stations) if (s.active) s.onPointerDown?.(e);
-  });
-  window.addEventListener('pointerup', () => (pointer.down = false));
-
-  let resizeTimer = 0;
-  const onResize = () => {
-    scroll.measure();
-    // a phone's address bar fires resize without changing the canvas: nothing to rebuild
-    if (!gfx.measure()) return;
-    camera.aspect = gfx.width / gfx.height;
-    camera.updateProjectionMatrix();
-    gfx.resize();
-    floor.resize(gfx.width, gfx.height, gfx.dpr);
-    rig.finalize(camera.aspect);
-  };
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(onResize, 120);
+    world.layout(gaps, shifts, !wide);
+    beasts.place();
+    const stops = [0];
+    for (let i = 0; i < islands.length - 1; i++) stops.push(stops[i] + gaps[i] * stage.ppu);
+    if (stops.length < 2) stops.push(1);
+    const u = scroll.setStops(stops);
+    scroll.go(u, { now: true });
+  }
+  const at = +Q.get('p') || Math.max(0, ISLANDS.findIndex((d) => `#${d.id}` === location.hash));
+  scroll.u = at;
+  layout();
+  scroll.go(at, { now: true });
+  addEventListener('hashchange', () => {
+    const i = ISLANDS.findIndex((d) => `#${d.id}` === location.hash);
+    if (i >= 0) scroll.go(i);
   });
 
-  // ------------------------------------------------------------------ loop
-  let last = performance.now();
+  // ---- pointer feedback --------------------------------------------------------------
+  const corners = brackets();
+  stage.scene.add(corners.g);
+  const tile = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5).rotateX(-Math.PI / 2), flat(0xffffff, { transparent: true, opacity: 0.38, depthWrite: false }));
+  tile.visible = false;
+  stage.scene.add(tile);
+
+  const partHot = (i, k) => islands[i]?.hots.find((h) => h.part === k);
+  let dwell = 0;
+  ctx.onHover = (h) => {
+    clearTimeout(dwell);
+    if (!h || h.quiet) {
+      hud.label('');
+      return;
+    }
+    audio.hover(h.note || h.part || 0);
+    const t = typeof h.label === 'function' ? h.label() : h.label;
+    hud.label(t);
+    corners.k.x = 0.5;
+    corners.k.v = 0;
+    if (h.part !== undefined) dwell = setTimeout(() => hud.select(h.island.index, h.part), 130);
+  };
+  ctx.onPick = (h) => {
+    if (h.creature || h.letter) return;
+    audio.click();
+    h.k?.kick(-7);
+    if (h.part !== undefined) hud.select(h.island.index, h.part);
+  };
+  ctx.onChip = (i, k, on) => {
+    const h = partHot(i, k);
+    if (!h || h === pointer.hot) return;
+    h.on = on;
+    if (on) h.onEnter?.();
+    else h.onLeave?.();
+  };
+  ctx.onPart = (i, k) => {
+    const h = partHot(i, k);
+    if (!h) return;
+    h.k.kick(9);
+    h.onEnter?.();
+  };
+  ctx.onCollect = (i) => hud.collect(i);
+  ctx.onGround = (g) => {
+    if (!g.isl) return;
+    if (g.wet) {
+      audio.splash(0.6);
+      ctx.burst(g.isl, g.lx, 0, g.lz, 12, [0xffffff, 0xaef0ff], { speed: 2, up: 4.5, size: 0.13 });
+      return;
+    }
+    audio.thud(0.6);
+    g.isl.ripple(g.lx, g.lz, 0.55);
+    ctx.burst(g.isl, g.lx, g.h, g.lz, 7, 0xffffff, { speed: 1.8, up: 2.6, size: 0.16, g: 6 });
+  };
+  ctx.onLand = (isl, c) => {
+    if (reduced) return;
+    const p = isl.group.position;
+    stage.shake = Math.min(1, stage.shake + 0.1);
+    audio.thud(0.5, clamp((c.cx * stage.ppu) / stage.width, -0.7, 0.7));
+    for (let i = 0; i < 3; i++)
+      particles.burst(p.x + c.cx + (Math.random() - 0.5) * 4.6, 0.2, p.z + c.cz + 2.4, 1, 0xffffff, { speed: 1.2, up: 1.6, size: 0.34, g: 3 });
+  };
+  ctx.onRise = () => audio.whoosh(0.6);
+
+  // ---- run -----------------------------------------------------------------------------
+  let last = 0;
+  let time = 0;
+  let here = -1;
   let slow = 0;
-  let fast = 0;
-  let acc = 0;
-  let frames = 0;
+  let count = 0;
+
+  function step(dt, ms) {
+    time += dt;
+    U.uTime.value = reduced ? 0 : time;
+    scroll.update(ms);
+    const u = scroll.u;
+    const [x, z] = world.at(u);
+    stage.look(x, z, time);
+    stage.mood(...world.moodAt(u));
+    const n = Math.round(u);
+    if (n !== here) {
+      here = n;
+      hud.setCurrent(n);
+      audio.setIsland(ISLANDS[n].id);
+    }
+    pointer.cast();
+    audio.pan = clamp((pointer.x / stage.width - 0.5) * 1.1, -0.6, 0.6);
+    const h = pointer.hot;
+    U.uHi.value = damp(U.uHi.value, h ? 1 : 0, 10, dt);
+    corners.show(h && !h.quiet && !h.creature ? h : null, dt);
+    const g = pointer.onGround;
+    tile.visible = !!g?.isl && !h && !g.wet && !pointer.touch && !pointer.overUi && !pointer.away;
+    if (tile.visible) {
+      const q = g.isl.group.position;
+      tile.position.set(q.x + (Math.floor(g.lx * 2) + 0.5) / 2, g.h + 0.03, q.z + (Math.floor(g.lz * 2) + 0.5) / 2);
+    }
+    world.update(dt, time, u);
+    beasts.update(dt, time, here);
+    particles.update(dt, time);
+    hud.update(world);
+    audio.update();
+  }
 
   function frame(ms) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, Math.max(0.001, (ms - last) / 1000));
-    const rawDt = (ms - last) / 1000;
+    const raw = (ms - last) / 1000 || 0.016;
     last = ms;
-    const time = ms / 1000;
-    ctx.time = time;
-    ctx.dt = dt;
-    ctx.uTime.value = time;
-    ctx.uPointScale.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-
-    scroll.update(ms, dt);
-    const u = scroll.u;
-    const jumped = Math.abs(u - prevU) > 0.4 || snap;
-    snap = false;
-    prevU = u;
-    ctx.velocity = scroll.velocity;
-    ctx.u = u;
-
-    if (state === 'intro') {
-      const e = time - introStart;
-      if (e > 0.45) powerZone(0, time, false);
-      ctx.intro = clamp((e - 0.7) / 3.6);
-      if (e > 3.9) goLive(false);
-    }
-
-    // bring each bank of lights up as the camera heads toward it
-    if (state === 'live') {
-      for (let k = 0; k < LINE.count; k++) {
-        if (!zones[k] && u > k - 0.14) powerZone(k, time, jumped || u > k + 0.2);
-      }
-    }
-    hall.update(time);
-    floor.uniforms.uPowerZ.value = hall.powerZ;
-
-    ctx.mix.servo = 0;
-    ctx.mix.weld = 0;
-    ctx.mix.rotor = 0;
-
-    const camZ = camera.position.z;
-    line.update(dt, time, scroll.velocity, camZ);
-
-    for (let i = 0; i < stations.length; i++) {
-      const s = stations[i];
-      const t = u - i;
-      const near = t > -0.62 && t < 1.5;
-      s.group.visible = Math.abs(s.origin.z - camZ) < 160;
-      s.setActive(near);
-      if (near) {
-        s.cues.muted = jumped;
-        s.update(t, dt, time);
-      }
-    }
-
-    rig.update(u, dt, time, {
-      velocity: scroll.velocity,
-      pointer,
-      immediate: jumped || state !== 'live',
-      calm: REDUCED,
-    });
-    if (free) {
-      // debug: park the camera in station-local coordinates (see window.__line.view)
-      const o = stations[free.k].origin;
-      camera.position.set(free.p[0] + o.x, free.p[1] + o.y, free.p[2] + o.z);
-      camera.lookAt(free.l[0] + o.x, free.l[1] + o.y, free.l[2] + o.z);
-      camera.fov = free.fov || 40;
-      camera.updateProjectionMatrix();
-    }
-    lights.update(u, camera.position.z, hall.powerZ, time, dt);
-    sparks.update(dt);
-    dust.update(dt, time, camera, scroll.velocity);
-    gfx.setKinetic(REDUCED ? 0 : rig.kinetic);
-
-    // one-shots tied to where the camera is
-    const speed = Math.abs(scroll.velocity);
-    let rush = 0;
-    for (let k = 0; k < LINE.count - 1; k++) {
-      const gz = gateZ(k);
-      rush = Math.max(rush, clamp(1 - Math.abs(camera.position.z - gz) / 9));
-      if (!jumped && (prevCamZ - gz) * (camera.position.z - gz) < 0) audio.play('whoosh');
-    }
-    prevCamZ = camera.position.z;
-    const stationNow = clamp(Math.floor(u + 0.06), 0, LINE.count - 1);
-    if (stationNow !== prevStation) {
-      if (prevStation >= 0 && state === 'live') audio.play('chime', { rate: 1 + (stationNow % 3) * 0.12 });
-      audio.chord(stationNow);
-      prevStation = stationNow;
-    }
-    audio.mix({
-      belt: clamp(speed / 2.4),
-      rush: rush * clamp(0.25 + speed * 0.6),
-      servo: clamp(ctx.mix.servo),
-      servoPitch: ctx.mix.servoPitch,
-      weld: clamp(ctx.mix.weld),
-      rotor: clamp(ctx.mix.rotor),
-    });
-
-    floor.render(gfx.renderer, scene, camera);
-    gfx.render(dt);
-    hud.update(u, line.speed);
-
-    // adaptive resolution: trade pixels for frame rate, never the other way round too eagerly
-    if (!PINNED && !document.hidden && rawDt < 0.25) {
-      acc += rawDt;
-      frames++;
-      if (frames >= 50) {
-        const avg = acc / frames;
-        acc = 0;
-        frames = 0;
-        if (avg > 1 / 44) {
-          fast = 0;
-          if (++slow >= 2) {
-            slow = 0;
-            gfx.setDpr(Math.max(0.7, gfx.dpr - 0.15));
-            floor.resize(gfx.width, gfx.height, gfx.dpr);
-          }
-        } else if (avg < 1 / 57) {
-          slow = 0;
-          const cap = Math.min(window.devicePixelRatio || 1, gfx.tier.dpr);
-          if (++fast >= 6 && gfx.dpr < cap) {
-            fast = 0;
-            gfx.setDpr(Math.min(cap, gfx.dpr + 0.1));
-            floor.resize(gfx.width, gfx.height, gfx.dpr);
-          }
-        }
+    if (stage.width !== innerWidth || Math.abs(stage.height - innerHeight) > 90) layout();
+    step(Math.min(0.05, raw), ms);
+    stage.render();
+    // trade sharpness for speed on slower machines
+    if (raw < 0.4) {
+      slow = lerp(slow || raw, raw, 0.06);
+      if (++count > 50 && slow > 0.024) {
+        stage.setDpr(stage.dpr * 0.84);
+        count = 0;
       }
     }
   }
 
-  // ------------------------------------------------------------------ go
-  window.__line = { scroll, rig, gfx, hall, line, stations, scene, camera, ctx, to: (v) => {
-      snap = true;
-      scroll.toU(v, { immediate: true });
-    },
-    view: (k, p, l, fov) => {
-      free = p ? { k, p, l, fov } : null;
+  world.live = true;
+  root.classList.remove('is-booting');
+  root.classList.add('is-ready');
+  requestAnimationFrame((ms) => {
+    last = ms;
+    frame(ms);
+  });
+
+  if (import.meta.env.DEV) {
+    // test hook: run the world forward without drawing
+    const ff = (s) => {
+      for (let i = 0; i < s * 30; i++) step(1 / 30, performance.now());
+      stage.render();
+    };
+    const go = (i) => {
+      scroll.go(i, { now: true });
+      ff(5);
+    };
+    window.__p = { ctx, world, stage, scroll, islands, hud, beasts, pointer, ff, go, built, ready: performance.now(), THREE, MAT };
+  }
+}
+
+/** Four corner marks that frame whatever the pointer is on. */
+function brackets() {
+  const g = new THREE.Group();
+  const m = flat(0xffffff);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const arms = [];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const c = new THREE.Group();
+    const a = new THREE.Mesh(box, m);
+    a.scale.set(0.5, 0.1, 0.12);
+    a.position.set(-sx * 0.19, 0, 0);
+    const b = new THREE.Mesh(box, m);
+    b.scale.set(0.12, 0.1, 0.5);
+    b.position.set(0, 0, -sz * 0.19);
+    c.add(a, b);
+    g.add(c);
+    arms.push([c, sx, sz]);
+  }
+  g.visible = false;
+  const k = new Spring(0, 300, 15);
+  k.to = 1;
+  return {
+    g,
+    k,
+    show(h, dt) {
+      g.visible = !!h;
+      if (!h) return;
+      const s = k.step(dt);
+      const p = h.island.group.position;
+      const pad = 0.22 + (1 - s) * 0.8;
+      for (const [c, sx, sz] of arms) {
+        c.position.set(
+          p.x + (sx < 0 ? h.min[0] - pad : h.max[0] + pad),
+          h.min[1] + 0.08,
+          p.z + (sz < 0 ? h.min[2] - pad : h.max[2] + pad)
+        );
+      }
     },
   };
+}
 
-  clearInterval(countTimer);
-  countEl.textContent = '100';
-  if (JUMP !== null && !Number.isNaN(JUMP)) {
-    // deep link (also how the site is tested): skip the intro and land mid-line
-    const now = performance.now() / 1000;
-    for (let k = 0; k <= Math.min(LINE.count - 1, Math.floor(JUMP + 0.2)); k++) powerZone(k, now, true);
-    goLive(true);
-    scroll.toU(JUMP, { immediate: true });
-    prevU = scroll.u;
-    snap = true; // land on the shot instead of flying there from the origin
-  } else {
-    state = 'ready';
-    statusEl.textContent = 'Line ready';
-    document.getElementById('loader-actions').hidden = false;
-    document.getElementById('loader-note').hidden = false;
-    const motionNote = document.getElementById('loader-motion');
-    if (motionNote.dataset.show) motionNote.hidden = false;
-    document.getElementById('start-sound').focus({ preventScroll: true });
-  }
-  requestAnimationFrame(frame);
+function cover(im, w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const s = Math.max(w / im.width, h / im.height);
+  c.getContext('2d').drawImage(im, (w - im.width * s) / 2, (h - im.height * s) / 2, im.width * s, im.height * s);
+  return c;
 }

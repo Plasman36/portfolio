@@ -1,11 +1,6 @@
-import { SITE, STATIONS } from '../content.js';
-import { clamp, ease } from '../core/utils.js';
-import iconSoundOn from '@phosphor-icons/core/assets/bold/speaker-high-bold.svg?raw';
-import iconSoundOff from '@phosphor-icons/core/assets/bold/speaker-slash-bold.svg?raw';
-import iconCopy from '@phosphor-icons/core/assets/bold/copy-bold.svg?raw';
-import iconCheck from '@phosphor-icons/core/assets/bold/check-bold.svg?raw';
-import iconMail from '@phosphor-icons/core/assets/bold/envelope-simple-bold.svg?raw';
-import iconArrow from '@phosphor-icons/core/assets/bold/arrow-up-right-bold.svg?raw';
+import { ISLANDS, SITE, SKILLS } from '../content.js';
+import { icon } from './icons.js';
+import { resumeHTML } from './resume.js';
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -13,281 +8,352 @@ const el = (tag, cls, html) => {
   if (html !== undefined) e.innerHTML = html;
   return e;
 };
-
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** Wrap each word so titles can rise out of a clipping mask, one word after another. */
-function splitWords(text) {
-  return text
-    .split(' ')
-    .map((w, i) => `<span class="w" style="--w:${i}"><span>${esc(w)}</span></span>`)
-    .join(' ');
-}
-
-const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/+=';
-
-/** True when the visitor (or their system) asked for calm motion. */
-const calm = () => document.documentElement.classList.contains('is-reduced');
-
-/** Decode-style reveal for monospaced labels (fixed width, so nothing reflows). */
-function scramble(node, text, duration = 700) {
-  const start = performance.now();
-  cancelAnimationFrame(node._raf);
-  if (calm()) {
-    node.textContent = text;
-    return;
-  }
-  const step = (now) => {
-    const k = clamp((now - start) / duration);
-    const solved = Math.floor(k * text.length);
-    let out = text.slice(0, solved);
-    for (let i = solved; i < text.length; i++) {
-      const ch = text[i];
-      out += ch === ' ' || ch === ',' ? ch : GLYPHS[(Math.random() * GLYPHS.length) | 0];
-    }
-    node.textContent = out;
-    if (k < 1) node._raf = requestAnimationFrame(step);
-  };
-  node._raf = requestAnimationFrame(step);
-}
-
-function statMarkup(s) {
-  return `<div class="stat"><span class="stat__value" data-value="${s.value}" data-prefix="${esc(s.prefix || '')}" data-suffix="${esc(s.suffix || '')}">${esc(s.prefix || '')}${s.value}${s.suffix ? `<small>${esc(s.suffix.trim())}</small>` : ''}</span><span class="stat__label">${esc(s.label)}</span></div>`;
-}
-
-function groupsMarkup(groups) {
-  return `<div class="groups">${groups
-    .map(
-      (g) =>
-        `<div class="group"><p class="group__label">${esc(g.label)}</p><ul class="group__items">${g.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`
-    )
-    .join('')}</div>`;
-}
-
+/** All flat text and controls. Panels are pinned to their island and slide with it. */
 export class Hud {
-  constructor({ onNav, onSound, onTick }) {
-    this.root = document.getElementById('hud');
-    this.rail = document.getElementById('rail');
-    this.telemetry = document.getElementById('telemetry');
-    this.soundBtn = document.getElementById('sound-toggle');
-    this.onNav = onNav;
-    this.onSound = onSound;
-    this.onTick = onTick || (() => {});
-    this.beats = [];
-    this.enabled = false;
-    this.activeStation = -1;
-    this.build();
+  constructor(ctx, go) {
+    this.ctx = ctx;
+    this.go = go;
+    this.isles = [];
+    this.cur = -1;
+    this.main = document.getElementById('isles');
+    this.bar = document.getElementById('bar');
+    this.tip = document.getElementById('tip');
+    this.live = document.getElementById('live');
+    this.buildTop();
+    ISLANDS.forEach((d, i) => this.buildIsle(d, i));
+    this.buildBar();
+    this.buildResume();
+
+    // every button gets the same small sounds
+    document.addEventListener('pointerover', (e) => {
+      const b = e.target.closest?.('button, a, .chip');
+      if (b && b !== this.over) {
+        this.over = b;
+        if (e.pointerType !== 'touch') ctx.audio.hover(+b.dataset.note || 0);
+      } else if (!b) this.over = null;
+    });
+    document.addEventListener('click', (e) => e.target.closest?.('button, a') && ctx.audio.click());
   }
 
-  build() {
-    const contactIndex = STATIONS.length - 1;
-    STATIONS.forEach((station, k) => {
-      station.beats.forEach((b) => {
-        const node = el('section', `beat beat--${b.kind}${b.small ? ' beat--small' : ''}`);
-        node.dataset.pos = b.pos;
-        if (b.kind === 'contact') node.id = 'contact';
-        let i = 0;
-        const push = (child) => {
-          child.style.setProperty('--i', i++);
-          node.appendChild(child);
-          return child;
-        };
-
-        if (b.kind === 'hero') {
-          // The 3D letters are the visible headline; this one is for assistive tech and search.
-          node.appendChild(el('h1', 'sr-only', esc(b.title)));
-          push(el('p', 'beat__body', esc(b.body)));
-          const actions = push(el('div', 'beat__actions'));
-          const cta = el('a', 'btn btn--primary', `Get in touch`);
-          cta.href = '#contact';
-          cta.addEventListener('click', (e) => {
-            e.preventDefault();
-            this.onNav(contactIndex);
-          });
-          actions.appendChild(cta);
-        } else if (b.kind === 'contact') {
-          const h = push(el('h2', 'beat__title', splitWords(b.title)));
-          h.setAttribute('aria-label', b.title);
-          push(el('p', 'beat__body', esc(b.body)));
-          const actions = push(el('div', 'beat__actions'));
-          const mail = el('a', 'btn btn--primary', `${iconMail}<span>${esc(SITE.email)}</span>`);
-          mail.href = `mailto:${SITE.email}`;
-          const copy = el('button', 'btn', `${iconCopy}<span>Copy address</span>`);
-          copy.type = 'button';
-          copy.addEventListener('click', async () => {
-            try {
-              await navigator.clipboard.writeText(SITE.email);
-              copy.innerHTML = `${iconCheck}<span>Copied</span>`;
-              this.onTick('confirm');
-              setTimeout(() => (copy.innerHTML = `${iconCopy}<span>Copy address</span>`), 1800);
-            } catch {
-              location.href = `mailto:${SITE.email}`;
-            }
-          });
-          actions.append(mail, copy);
-          if (SITE.phone) push(el('p', 'beat__body', esc(SITE.phone)));
-          push(el('p', 'beat__foot', `${SITE.year} ${esc(SITE.name)}. Every model, motion and sound here is generated in code.`));
-        } else {
-          if (b.stats) push(el('div', 'beat__stats', b.stats.map(statMarkup).join('')));
-          if (b.title) {
-            const h = push(el('h2', 'beat__title', splitWords(b.title)));
-            h.setAttribute('aria-label', b.title);
-          }
-          if (b.meta) {
-            const m = push(el('p', 'beat__meta', esc(b.meta)));
-            m.dataset.text = b.meta;
-          }
-          if (b.body) push(el('p', 'beat__body', esc(b.body)));
-          if (b.groups) push(el('div', '', groupsMarkup(b.groups)));
-          if (b.hint) push(el('p', 'beat__hint', esc(b.hint)));
-        }
-
-        this.root.appendChild(node);
-        this.beats.push({ node, k, at: b.at, on: false, kind: b.kind });
-      });
-
-      // rail item
-      const item = el('button', 'rail__item', esc(station.nav));
-      item.type = 'button';
-      item.style.setProperty('--len', station.len);
-      item.addEventListener('click', () => this.onNav(k));
-      item.addEventListener('pointerenter', () => this.onTick('tick'));
-      this.rail.appendChild(item);
-    });
-    this.railItems = [...this.rail.children];
-
-    this.soundBtn.addEventListener('click', () => this.onSound());
-    document.getElementById('contact-link').addEventListener('click', (e) => {
-      e.preventDefault();
-      this.onNav(contactIndex);
-    });
-    document.getElementById('mark').addEventListener('click', (e) => {
-      e.preventDefault();
-      this.onNav(0);
-    });
-    for (const b of document.querySelectorAll('.btn, .top__link, .icon-btn')) {
-      b.addEventListener('pointerenter', () => this.onTick('tick'));
-    }
-    this.setSound(false);
-  }
-
-  setSound(on) {
-    this.soundBtn.innerHTML = on ? iconSoundOn : iconSoundOff;
-    this.soundBtn.setAttribute('aria-pressed', String(on));
-    this.soundBtn.setAttribute('aria-label', on ? 'Sound on. Turn sound off' : 'Sound off. Turn sound on');
-  }
-
-  countUp(node) {
-    const target = Number(node.dataset.value);
-    const prefix = node.dataset.prefix || '';
-    const suffix = (node.dataset.suffix || '').trim();
-    const start = performance.now();
-    cancelAnimationFrame(node._raf);
-    const still = calm();
-    const step = (now) => {
-      const k = still ? 1 : clamp((now - start) / 1300);
-      const v = Math.round(target * ease.outExpo(k));
-      node.innerHTML = `${esc(prefix)}${v}${suffix ? `<small>${esc(suffix)}</small>` : ''}`;
-      if (k < 1) node._raf = requestAnimationFrame(step);
+  buildTop() {
+    const b = document.getElementById('sound');
+    const paint = () => {
+      const on = this.ctx.audio.on;
+      b.innerHTML = on ? icon.soundOn : icon.soundOff;
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Sound on' : 'Sound off';
     };
-    node._raf = requestAnimationFrame(step);
-  }
-
-  /** u: line position. Called every frame; only touches the DOM when something changes. */
-  update(u, speed) {
-    const n = STATIONS.length;
-    for (const b of this.beats) {
-      const t = u - b.k;
-      const on = this.enabled && t >= b.at[0] && t < b.at[1];
-      if (on === b.on) continue;
-      b.on = on;
-      b.node.classList.toggle('is-on', on);
-      if (on) {
-        this.onTick('reveal');
-        for (const v of b.node.querySelectorAll('.stat__value')) this.countUp(v);
-        const meta = b.node.querySelector('.beat__meta');
-        if (meta) scramble(meta, meta.dataset.text);
-      }
-    }
-
-    const k = clamp(Math.floor(u), 0, n - 1);
-    for (let i = 0; i < n; i++) {
-      const fill = clamp(u - i);
-      const item = this.railItems[i];
-      if (item._fill !== fill) {
-        item._fill = fill;
-        item.style.setProperty('--fill', fill.toFixed(4));
-      }
-    }
-    if (k !== this.activeStation) {
-      this.activeStation = k;
-      this.railItems.forEach((item, i) => {
-        item.classList.toggle('is-active', i === k);
-        if (i === k) item.setAttribute('aria-current', 'step');
-        else item.removeAttribute('aria-current');
-      });
-    }
-
-    const text = speed.toFixed(2);
-    if (text !== this._speedText) {
-      this._speedText = text;
-      this.telemetry.innerHTML = `Line speed <b>${text}</b> m/s`;
-    }
-  }
-}
-
-/** Static, readable version of everything: the fallback and the fast path for busy readers. */
-export function renderPlain({ canRun3d = true } = {}) {
-  document.documentElement.classList.add('is-plain');
-  document.documentElement.classList.remove('is-booting', 'is-locked');
-  const root = document.getElementById('hud');
-  root.style.position = 'static';
-  root.style.pointerEvents = 'auto';
-  root.replaceChildren(); // a failed 3D boot may have left its overlays behind
-  const wrap = el('div', 'plain');
-  const hero = STATIONS[0].beats[0];
-  wrap.appendChild(el('h1', 'plain__name', esc(SITE.name)));
-  wrap.appendChild(el('p', 'plain__lead', esc(hero.body)));
-  const actions = el('div', 'plain__actions');
-  const mail = el('a', 'btn btn--primary', `${iconMail}<span>${esc(SITE.email)}</span>`);
-  mail.href = `mailto:${SITE.email}`;
-  const back = el('a', 'btn', `<span>View the 3D line</span>${iconArrow}`);
-  back.href = location.pathname;
-  actions.append(mail);
-  if (canRun3d) actions.append(back);
-  wrap.appendChild(actions);
-
-  STATIONS.slice(1, -1).forEach((station) => {
-    const sec = el('section');
-    station.beats.forEach((b, i) => {
-      if (b.title) sec.appendChild(el(i === 0 ? 'h2' : 'h3', '', esc(b.title)));
-      if (b.meta) sec.appendChild(el('p', 'beat__meta', esc(b.meta)));
-      if (b.stats) {
-        sec.appendChild(
-          el(
-            'ul',
-            'facts',
-            b.stats.map((s) => `<li>${esc(s.prefix || '')}${s.value}${esc(s.suffix || '')}<small>${esc(s.label)}</small></li>`).join('')
-          )
-        );
-      }
-      if (b.body) sec.appendChild(el('p', '', esc(b.body)));
-      if (b.groups) sec.appendChild(el('div', '', groupsMarkup(b.groups)));
+    b.addEventListener('click', () => {
+      this.ctx.audio.toggle();
+      paint();
     });
-    wrap.appendChild(sec);
-  });
+    paint();
+    this.plate = document.getElementById('plate');
+    this.plate.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.go(0);
+    });
+  }
 
-  const last = STATIONS[STATIONS.length - 1].beats[0];
-  const contact = el('section');
-  contact.id = 'contact';
-  contact.appendChild(el('h2', '', esc(last.title)));
-  contact.appendChild(el('p', '', esc(last.body)));
-  const link = el('a', 'plain__mail', esc(SITE.email));
-  link.href = `mailto:${SITE.email}`;
-  const line = el('p');
-  line.appendChild(link);
-  contact.appendChild(line);
-  if (SITE.phone) contact.appendChild(el('p', '', esc(SITE.phone)));
-  wrap.appendChild(contact);
-  root.appendChild(wrap);
+  buildIsle(d, i) {
+    const s = el('section', `isle isle--${d.id}`);
+    s.id = d.id;
+    s.setAttribute('aria-labelledby', `${d.id}-h`);
+    // the 3D lettering is a picture as far as assistive tech is concerned, so repeat it here
+    const h = el(i ? 'h2' : 'h1', 'sr', esc(i ? d.title.join(' ') : `${SITE.name}, ${SITE.role.join(' ')}`));
+    h.id = `${d.id}-h`;
+    s.append(h);
+    const isle = { d, s, i, items: [], part: 0, tabs: [], bodies: [], shown: false };
+    this.isles.push(isle);
+
+    if (d.id === 'home') this.homePanel(isle);
+    else if (d.skills) this.skillPanel(isle);
+    else if (d.contact) this.contactPanel(isle);
+    else if (d.id === 'experience') this.cardSet(isle);
+    else this.tabPanel(isle);
+    this.main.append(s);
+  }
+
+  add(isle, node, key) {
+    node.classList.add('pin');
+    node.dataset.ui = '';
+    isle.s.append(node);
+    isle.items.push({ node, key });
+    return node;
+  }
+
+  homePanel(isle) {
+    const { d } = isle;
+    const p = el('div', 'panel pix', `<h2 class="${this.ctx.stage.portrait ? 'panel__h' : 'sr'}">${esc(d.heading)}</h2><p>${esc(d.body)}</p>`);
+    const b = el('button', 'btn btn--main pix', `${icon.file}<span>View resume</span>`);
+    b.type = 'button';
+    b.addEventListener('click', () => this.openResume());
+    p.append(b);
+    this.add(isle, p, 'panel');
+    // keyboard route to the picture boards
+    const k = el('div', 'boards', `<button type="button" class="btn btn--sq pix" aria-label="Previous photo">${icon.left}</button><p class="boards__cap" aria-live="polite"></p><button type="button" class="btn btn--sq pix" aria-label="Next photo">${icon.right}</button>`);
+    this.boards = k;
+    const [l, r] = k.querySelectorAll('button');
+    l.addEventListener('click', () => this.carousel?.turn(-1));
+    r.addEventListener('click', () => this.carousel?.turn(1));
+    this.add(isle, k, 'boards');
+  }
+
+  linkCarousel(c) {
+    this.carousel = c;
+    const cap = this.boards.querySelector('.boards__cap');
+    const show = (it) => (cap.textContent = it.caption);
+    c.onTurn = show;
+    show(c.items[c.i]);
+  }
+
+  tabPanel(isle) {
+    const { d } = isle;
+    const p = el('div', 'panel pix');
+    p.append(el('p', 'panel__h', esc(d.heading)), el('p', 'panel__meta', esc(d.meta)));
+    const tabs = el('div', 'tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', d.nav);
+    const stack = el('div', 'stack');
+    d.parts.forEach((q, k) => {
+      const t = el('button', 'chip', esc(q.tab));
+      t.type = 'button';
+      t.id = `${d.id}-t${k}`;
+      t.dataset.note = k;
+      t.setAttribute('role', 'tab');
+      t.setAttribute('aria-controls', `${d.id}-p${k}`);
+      t.addEventListener('click', () => this.select(isle.i, k, true));
+      t.addEventListener('pointerenter', () => this.ctx.onChip?.(isle.i, k, true));
+      t.addEventListener('pointerleave', () => this.ctx.onChip?.(isle.i, k, false));
+      t.addEventListener('keydown', (e) => {
+        const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!n) return;
+        e.preventDefault();
+        const j = (k + n + d.parts.length) % d.parts.length;
+        this.select(isle.i, j, true);
+        isle.tabs[j].focus();
+      });
+      const b = el('div', 'part', `${q.stat ? `<p class="stat"><strong>${esc(q.stat)}</strong> ${esc(q.unit)}</p>` : ''}<p>${esc(q.body)}</p>`);
+      b.id = `${d.id}-p${k}`;
+      b.setAttribute('role', 'tabpanel');
+      b.setAttribute('aria-labelledby', t.id);
+      tabs.append(t);
+      stack.append(b);
+      isle.tabs.push(t);
+      isle.bodies.push(b);
+    });
+    p.append(tabs, stack);
+    this.add(isle, p, 'panel');
+    this.select(isle.i, 0);
+  }
+
+  /** Three short cards, each floating by its own raft. */
+  cardSet(isle) {
+    const { d } = isle;
+    d.parts.forEach((q, k) => {
+      const c = el('div', 'panel panel--card pix', `<h3 class="panel__h">${esc(q.tab)}</h3><p>${esc(q.body)}</p>`);
+      if (q.go) {
+        const to = ISLANDS.findIndex((x) => x.id === q.go);
+        const b = el('button', 'btn pix', '<span>See the drone work</span>');
+        b.type = 'button';
+        b.addEventListener('click', () => this.go(to));
+        c.append(b);
+      }
+      c.addEventListener('pointerenter', () => this.ctx.onChip?.(isle.i, k, true));
+      c.addEventListener('pointerleave', () => this.ctx.onChip?.(isle.i, k, false));
+      this.add(isle, c, `card${k}`);
+    });
+  }
+
+  /** On wide screens each crop row gets its own label; on phones it becomes one list. */
+  skillPanel(isle) {
+    if (this.ctx.stage.portrait) {
+      const p = el('div', 'panel pix panel--skills');
+      SKILLS.forEach((g) => {
+        const s = el('div', 'sk', `<h3>${esc(g.label)}</h3>`);
+        const ul = el('ul');
+        g.items.forEach((it) => ul.append(el('li', '', `<span>${esc(it.name)}</span><span class="pips" role="img" aria-label="${it.level} of 10">${'<i></i>'.repeat(it.level)}</span>`)));
+        s.append(ul);
+        p.append(s);
+      });
+      this.add(isle, p, 'panel');
+      return;
+    }
+    SKILLS.forEach((g, a) => {
+      const h = el('h3', 'tag tag--head', esc(g.label));
+      this.add(isle, h, `g${a}`);
+      g.items.forEach((it, b) => {
+        const t = el('p', 'tag', `${esc(it.name)}<span class="sr">, ${it.level} of 10</span>`);
+        this.add(isle, t, `g${a}r${b}`);
+      });
+    });
+  }
+
+  contactPanel(isle) {
+    const { d } = isle;
+    const p = el('div', 'panel pix panel--contact', `<p class="panel__h">${esc(d.body)}</p>`);
+    const row = (href, ic, label, sub, note) => {
+      const a = el(href ? 'a' : 'button', `row pix${note === 0 ? ' row--main' : ''}`, `${ic}<span><strong>${label}</strong><small>${esc(sub)}</small></span>`);
+      if (href) a.href = href;
+      else a.type = 'button';
+      a.dataset.note = note;
+      a.addEventListener('pointerenter', () => this.ctx.onChip?.(isle.i, note, true));
+      a.addEventListener('pointerleave', () => this.ctx.onChip?.(isle.i, note, false));
+      p.append(a);
+      return a;
+    };
+    row(`mailto:${SITE.email}`, icon.mail, 'Email me', SITE.email, 0);
+    const g = row(SITE.github, icon.github, 'GitHub', SITE.github.replace('https://', ''), 1);
+    g.target = '_blank';
+    g.rel = 'noopener';
+    row('', icon.file, 'View resume', 'Opens here, ready to print', 2).addEventListener('click', () => this.openResume());
+    this.add(isle, p, 'panel');
+  }
+
+  buildBar() {
+    this.slots = ISLANDS.map((d, i) => {
+      const a = el('a', 'slot', `<span class="slot__pic"></span><span class="slot__name">${esc(d.nav)}</span>`);
+      a.href = `#${d.id}`;
+      a.dataset.note = i;
+      a.setAttribute('aria-label', d.nav);
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.go(i);
+      });
+      this.bar.append(a);
+      return a;
+    });
+  }
+  setPortrait(i, canvas) {
+    this.slots[i].querySelector('.slot__pic').append(canvas);
+  }
+  collect(i) {
+    this.slots[i].classList.add('is-met');
+    this.live.textContent = `${ISLANDS[i].creature} is following you.`;
+  }
+
+  select(i, k, fromUi = false) {
+    const isle = this.isles[i];
+    if (!isle?.tabs.length || (isle.part === k && isle.bodies[k].classList.contains('is-on'))) {
+      if (fromUi) this.ctx.onPart?.(i, k);
+      return;
+    }
+    isle.part = k;
+    isle.tabs.forEach((t, j) => {
+      t.setAttribute('aria-selected', String(j === k));
+      t.tabIndex = j === k ? 0 : -1;
+      isle.bodies[j].classList.toggle('is-on', j === k);
+    });
+    if (fromUi) this.ctx.onPart?.(i, k);
+  }
+
+  setCurrent(i) {
+    if (i === this.cur) return;
+    this.cur = i;
+    this.slots.forEach((s, j) => {
+      s.classList.toggle('is-on', j === i);
+      if (j === i) s.setAttribute('aria-current', 'true');
+      else s.removeAttribute('aria-current');
+    });
+    this.plate.classList.toggle('is-in', i > 0);
+    document.documentElement.dataset.isle = ISLANDS[i].id;
+  }
+
+  // ---- resume ----------------------------------------------------------------------
+
+  buildResume() {
+    const d = (this.dialog = document.getElementById('resume'));
+    d.innerHTML = `<div class="cv pix"><div class="cv__bar">
+        <a class="btn btn--main pix" href="./resume.html?print" target="_blank" rel="noopener">${icon.print}<span>Print or save</span></a>
+        <button class="btn btn--sq pix" type="button" aria-label="Close resume" data-close>${icon.close}</button>
+      </div><div class="cv__page" tabindex="0" data-lenis-prevent>${resumeHTML({ h: 2 })}</div></div>`;
+    d.setAttribute('aria-label', 'Resume');
+    d.addEventListener('click', (e) => {
+      if (e.target === d || e.target.closest('[data-close]')) d.close();
+    });
+    d.addEventListener('close', () => {
+      this.ctx.scroll.start();
+      this.ctx.audio.paper(0.4);
+    });
+  }
+  openResume() {
+    if (SITE.resumeFile) {
+      window.open(SITE.resumeFile, '_blank', 'noopener');
+      return;
+    }
+    this.ctx.scroll.stop();
+    this.ctx.audio.paper();
+    this.dialog.showModal();
+    this.dialog.querySelector('.cv__page').scrollTop = 0;
+  }
+
+  // ---- per frame ---------------------------------------------------------------------
+
+  /** Work out where each pinned element sits relative to its island. */
+  layout(world) {
+    const { stage } = this.ctx;
+    const k = stage.ppu;
+    document.documentElement.style.setProperty('--u', `${k.toFixed(2)}px`);
+    const floor = this.bar.offsetTop;
+    this.isles.forEach((isle, i) => {
+      const isl = world.islands[i];
+      if (!isl) return;
+      const pins = isl.def.pins || {};
+      for (const it of isle.items) {
+        const a = pins[it.key];
+        it.node.classList.toggle('is-off', !stage.portrait && !a);
+        if (stage.portrait || !a) continue;
+        const x = (a.x * stage.right.x + a.z * stage.right.z) * k;
+        const y = -(a.x * stage.upv.x + (a.y || 0) * stage.upv.y + a.z * stage.upv.z) * k;
+        it.node.style.setProperty('--w', a.w ? `${(a.w * k).toFixed(1)}px` : '');
+        it.node.dataset.at = a.at || 'tl';
+        // a panel never slides under the island bar, whatever the window size
+        const f = isl.def.focus;
+        const rest = stage.height / 2 + (f[0] * stage.upv.x + f[1] * stage.upv.z) * k;
+        const over = a.at ? 0 : Math.max(0, rest + y + it.node.offsetHeight + 20 - floor);
+        it.over = over;
+        it.node.style.top = `${(y - over).toFixed(1)}px`;
+        const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + it.node.offsetWidth + 14 - stage.width;
+        it.node.style.left = `${(x - (a.at ? 0 : Math.max(0, side))).toFixed(1)}px`;
+      }
+    });
+  }
+
+  update(world) {
+    const { stage } = this.ctx;
+    this.isles.forEach((isle, i) => {
+      const isl = world.islands[i];
+      if (!isl) return;
+      const show = isl.near && isl.ready();
+      if (show !== isle.shown) {
+        isle.shown = show;
+        isle.s.classList.toggle('is-in', show);
+      }
+      if (!isl.near) return;
+      const p = stage.project(isl.group.position, _p);
+      if (stage.portrait) {
+        // docked under the island, full width
+        isle.s.style.transform = `translate3d(0, ${(p.y + isl.dock * stage.ppu).toFixed(1)}px, 0)`;
+      } else isle.s.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+    });
+    if (this.tipOn) {
+      const { x, y } = this.ctx.pointer;
+      this.tip.style.transform = `translate3d(${Math.min(x, stage.width - 90).toFixed(0)}px, ${y.toFixed(0)}px, 0)`;
+    }
+  }
+
+  /** Height of an island's docked text on phones, in pixels. */
+  dockHeight(i) {
+    return this.isles[i].items.reduce((h, it) => h + it.node.offsetHeight + 22, 0);
+  }
+
+  label(text) {
+    this.tipOn = !!text;
+    this.tip.classList.toggle('is-in', !!text);
+    if (text) this.tip.firstElementChild.textContent = text;
+  }
 }
+const _p = { x: 0, y: 0 };
+export { SKILLS };
