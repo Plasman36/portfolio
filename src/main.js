@@ -114,8 +114,9 @@ async function boot() {
         const e = isl.extent(stage.upv);
         const f = isl.def.focus;
         isl.dock = e.down + 1.4;
+        isl.tail = hud.dockHeight(i) / stage.ppu;
         const up = e.up + 3;
-        const all = up + isl.dock + hud.dockHeight(i) / stage.ppu + 62 / stage.ppu;
+        const all = up + isl.dock + isl.tail + 62 / stage.ppu;
         // centred when it fits; otherwise it rests with its top in view and the rest scrolls past
         const view = stage.height / stage.ppu;
         // (the last one rests on its end, so nothing is left below the fold)

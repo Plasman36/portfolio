@@ -51,7 +51,7 @@ export class World {
     if (this.portrait) {
       // follow the finger exactly
       const [a, b] = [this.focus[i], this.focus[Math.min(n, i + 1)]];
-      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, i, f];
     }
     // linger on each island, hurry between them
     f -= (0.5 * Math.sin(f * Math.PI * 2)) / (Math.PI * 2);
@@ -121,10 +121,12 @@ export class World {
       const dz = p.z - f.z;
       const down = -(dx * stage.upv.x + dz * stage.upv.z) + (0 - f.y) * -stage.upv.y;
       const reach = halfH + 15;
-      const near = down < reach && down > -reach - 4;
+      // on phones an island also counts as here while the text docked under it is on screen
+      const tail = this.portrait ? isl.tail : 0;
+      const near = down < reach && down > -reach - 4 - tail;
       isl.group.visible = near || isl.state === 'rising';
       isl.near = near;
-      if (isl.state === 'down' && this.live && down < halfH + 6.5 && down > -halfH - 12) {
+      if (isl.state === 'down' && this.live && down < halfH + 6.5 && down > -halfH - 12 - tail) {
         isl.rise({ depth: (halfH + Math.max(0, down)) / RISE * 0.95 + 14, instant: this.ctx.reduced });
         this.raiseSteps(k - 1);
         this.ctx.onRise?.(isl);
