@@ -134,7 +134,7 @@ export function* build(ctx, index) {
     isl.put(bale(), 15.9, 6.0, { y: 0.95 });
     isl.put(hive(), 15.4, -4.2, { solid: 0.5 });
     isl.put(hive(), 15.6, -2.8, { solid: 0.5 });
-    isl.put(fence(7, 9, WOOD, 7), -7.4, 9.95);
+    isl.put(fence(7, 9, WOOD, 7), -7.2, 9.5);
     isl.put(tree(4, { leaf: [0xffb03a, 0xf39a2c, 0xffc453], h: 5 }), 1.8, -8.2, { s: 0.25, solid: 0.8 });
     isl.put(tree(7, { leaf: [0xff8a3a, 0xf27a2c, 0xffa253], h: 6 }), -15.0, -7.6, { s: 0.25, solid: 0.8 });
     isl.put(tree(12, { leaf: [0x8bc53f, 0x7cb636, 0x9cd14c], h: 5 }), 15.4, -0.2, { s: 0.25, solid: 0.8 });

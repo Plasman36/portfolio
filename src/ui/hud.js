@@ -434,7 +434,10 @@ export class Hud {
     return this.isles[i].items.reduce((h, it) => h + it.node.offsetHeight + 22, 0);
   }
 
+  /** Name what is under the pointer. Asked every frame, since the photos turn while pointed at. */
   label(text) {
+    if (text === this.said) return;
+    this.said = text;
     this.tipOn = !!text;
     this.tip.classList.toggle('is-in', !!text);
     if (text) this.tip.firstElementChild.textContent = text;

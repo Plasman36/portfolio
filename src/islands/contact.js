@@ -342,15 +342,16 @@ function snowman(isl, ctx, x, z) {
 
 function lightTree(isl, ctx, x, z) {
   isl.put(pine(40, { h: 16, snow: true }), x, z, { s: 0.24, solid: 1 });
+  const g = isl.heightAt(x, z);
   const star = isl.mesh(new Vox().box(-1, -3, 0, 2, 7, 1, glow(0xffd84a, 15)).box(-3, 0, 0, 6, 2, 1, glow(0xffd84a, 15)), { s: 0.14 });
-  isl.stand(star, x, z, { y: 4.6, pop: 0.8 });
+  isl.stand(star, x, z, { abs: true, y: g + 4.6, pop: 0.8 });
   const bulbs = [];
   for (let i = 0; i < 20; i++) {
     const t = i / 20;
     const a = i * 2.4;
     const r = (1 - t) * 1.05 + 0.28;
     const m = isl.mesh(new Vox().box(-1, -1, -1, 2, 2, 2, glow(LIGHTS[i % 4], 14)), { s: 0.1 });
-    isl.stand(m, x + Math.cos(a) * r, z + Math.sin(a) * r, { y: 0.75 + t * 3.3, pop: 0.7 + i * 0.03 });
+    isl.stand(m, x + Math.cos(a) * r, z + Math.sin(a) * r, { abs: true, y: g + 0.75 + t * 3.3, pop: 0.7 + i * 0.03 });
     bulbs.push(m);
   }
   const h = isl.hot({ obj: null, label: 'Lights', box: [x, 0, z, 2.4, 4.6, 2.4], onEnter: () => ctx.audio.note([0, 4, 7, 11][(Math.random() * 4) | 0] + 12, 0.6, 'bell') });

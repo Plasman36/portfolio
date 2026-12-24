@@ -59,7 +59,7 @@ export class Carousel {
     for (const side of [-1, 1]) {
       const g = new THREE.Group();
       const k = isl.mesh(key, { s: 0.125, jitter: 0.02 });
-      const a = isl.mesh(arrow(0x232c47, 1), { s: 0.12, at: [0.5, 3.5, 0] });
+      const a = isl.mesh(arrow(0x232c47, 1), { s: 0.12, at: [0.15, 0.5, 0] });
       a.rotation.x = -Math.PI / 2;
       a.rotation.z = side < 0 ? Math.PI : 0;
       a.position.y = 0.5;

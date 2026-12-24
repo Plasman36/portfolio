@@ -4,7 +4,7 @@ import { Vox, glow, sway } from '../voxel/vox.js';
 import { palm, rock, bush, tuft, flower, crate, barrel, tree, lamp, board, mix, shade } from '../voxel/kit.js';
 import { title, label } from '../world/title.js';
 import { Carousel } from '../world/carousel.js';
-import { Spring, hash, noise } from '../core/utils.js';
+import { Spring, clamp, hash, noise } from '../core/utils.js';
 import { GALLERY, SITE } from '../content.js';
 
 const def = {
@@ -199,7 +199,7 @@ export function* build(ctx, index) {
     put(surfboard(0xff6f61, 0xffffff), 12.1, 7.2, { y: -0.2, solid: 0.4 });
     put(surfboard(0x3a86ff, 0xffc93c), 13.0, 6.8, { y: -0.3, solid: 0.4 });
     put(umbrella(), -3.6, 8.5, { solid: 0.5 });
-    put(towel(0xff8f5c), -5.6, 8.6);
+    put(towel(0xff8f5c), -6.1, 7.7);
     put(crate(7), 10.8, -4.4, { solid: 0.7 });
     put(crate(5, 0xc98d52), 10.9, -4.5, { y: 0.87 });
     put(crate(6), 11.9, -3.8, { solid: 0.6 });
@@ -219,12 +219,12 @@ export function* build(ctx, index) {
   // boat, bobbing
   const boat = isl.mesh(rowboat(), { s: 0.125, at: [0, 0, 0] });
   const [bx, bz] = [px - 0.8, pz - 0.9];
-  isl.stand(boat, bx, bz, { abs: true, y: -0.3 });
+  isl.stand(boat, bx, bz, { abs: true, y: -0.24 });
   const bh = isl.hot({ obj: boat, box: [bx, -0.3, bz, 3, 1, 1.8], free: true, label: 'Row boat', onEnter: () => (rock2.kick(2.4), ctx.audio?.splash(0.4)), onClick: () => (rock2.kick(5), ctx.audio?.splash(0.7), ctx.burst(isl, bx, 0, bz, 14, [0xffffff, 0x9ff0ff], { speed: 2.5, up: 4 })) });
   const rock2 = new Spring(0, 30, 2);
   bh.tick = (dt, t) => {
-    boat.position.y = -0.32 + Math.sin(t * 1.4) * 0.05;
-    boat.rotation.z = Math.sin(t * 1.1) * 0.04 + rock2.step(dt) * 0.08;
+    boat.position.y = -0.24 + Math.sin(t * 1.4) * 0.05;
+    boat.rotation.z = clamp(Math.sin(t * 1.1) * 0.04 + rock2.step(dt) * 0.08, -0.1, 0.1);
     boat.rotation.y = 0.35 + Math.sin(t * 0.4) * 0.05;
   };
 
@@ -366,14 +366,15 @@ function castle() {
   v.box(-2, 4, -2, 4, 6, 4, s).cut(-1, 0, 4, 2, 2, 1).box(0, 10, 0, 1, 4, 1, 0x7a4d28).box(1, 12, 0, 3, 2, 1, sway(0xff5d5d, 2));
   return v;
 }
+/** The hull goes on below the waterline and the floor is well above it, so it never fills up as it rocks. */
 function rowboat() {
   const v = new Vox();
   for (let x = -12; x < 12; x++) {
     const w = Math.round(5 * Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.abs(x + 0.5) / 12.5, 3))));
     for (let z = -w; z < w; z++) {
       const edge = z === -w || z === w - 1 || Math.abs(x + 0.5) > 10.6;
-      v.set(x, 0, z, 0xa86b3a);
-      if (edge) v.set(x, 1, z, 0xff6f61).set(x, 2, z, 0xff6f61).set(x, 3, z, 0xffffff);
+      v.box(x, -2, z, 1, 2, 1, 0xd9574b).set(x, 0, z, 0xff6f61).set(x, 1, z, edge ? 0xff6f61 : x % 4 ? 0xa86b3a : 0x935a2f);
+      if (edge) v.set(x, 2, z, 0xff6f61).set(x, 3, z, 0xffffff);
     }
   }
   v.box(-5, 2, -4, 2, 1, 8, 0xc98d52).box(4, 2, -4, 2, 1, 8, 0xc98d52);

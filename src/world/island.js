@@ -178,6 +178,35 @@ export class Island {
     if (h === NONE) return null;
     return this.wet[q] ? -0.2 : h * CELL;
   }
+  /** Surface height for something of radius r about to be put here. Off the edge, the land grows to carry it. */
+  floor(x, z, r) {
+    const h = this.heightAt(x, z);
+    let gaps = 0;
+    if (h !== null && r) for (let a = 0; a < 6.2; a += 0.785) gaps += this.heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === null;
+    if (h === null || gaps > 1) this.grow(x, z, Math.max(r, 0.6) + 0.3);
+    return this.heightAt(x, z);
+  }
+  /** Add level ground within r of a spot and join it to the island. */
+  grow(x, z, r) {
+    const { H, wet } = this;
+    const [dx, dz] = [-x / Math.hypot(x, z), -z / Math.hypot(x, z)];
+    let n = 0; // half steps towards the middle until there is land
+    let q;
+    while (H[(q = under(x + dx * n * CELL, z + dz * n * CELL))] === NONE) n++;
+    if (import.meta.env.DEV && n > 8) console.warn(`${this.id}: something was put far off the edge, at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+    const h = wet[q] ? 0 : H[q];
+    for (; n >= 0; n--) {
+      const [cx, cz] = [x + dx * n * CELL, z + dz * n * CELL];
+      const R = n ? Math.min(r, 0.8) : r;
+      for (let b = cz - R; b <= cz + R; b += CELL / 2)
+        for (let a = cx - R; a <= cx + R; a += CELL / 2) {
+          q = under(a, b);
+          if (H[q] !== NONE || Math.hypot(a - cx, b - cz) > R) continue;
+          H[q] = h;
+          this.cells.push(q);
+        }
+    }
+  }
   /** Mark a cell as walkable at height y, for rafts and other things that float. */
   deck(x, z, y) {
     (this.decks ??= new Map()).set(under(x, z), y);
@@ -218,9 +247,10 @@ export class Island {
       const x = col(q) * CELL;
       const z = row(q) * CELL;
       const part = this.chunkAt(x + 0.25, z + 0.25).obj;
-      out.push([part, 0, [[x, level, z], [x, level, z + CELL], [x + CELL, level, z + CELL], [x + CELL, level, z]], [corner(q), corner(q + N), corner(q + N + 1), corner(q + 1)]]);
+      // sheets hang just clear of the rock, so the surface has to reach out to meet them
       const front = z + CELL + (dry(q + N) ? 0 : e);
       const left = x - (dry(q - 1) ? 0 : e);
+      out.push([part, 0, [[left, level, z], [left, level, front], [x + CELL, level, front], [x + CELL, level, z]], [corner(q), corner(q + N), corner(q + N + 1), corner(q + 1)]]);
       if (!dry(q + N)) out.push([part, 1, [[left, b, front], [x + CELL, b, front], [x + CELL, level, front], [left, level, front]], null]);
       if (!dry(q - 1)) out.push([part, 2, [[x - e, b, z], [x - e, b, front], [x - e, level, front], [x - e, level, z]], null]);
     }
@@ -248,8 +278,9 @@ export class Island {
 
   /** Bake a still prop into the ground. y is an offset above the surface unless abs is set. */
   put(vox, x, z, { y = 0, s = 0.125, rot = 0, abs = false, solid = 0, jitter = 0.05, ao = true } = {}) {
-    const g = abs ? 0 : (this.heightAt(x, z) ?? 0);
     const v = rot ? vox.rot(rot) : vox;
+    const g = abs ? 0 : this.floor(x, z, solid);
+    if (import.meta.env.DEV) (this.props ??= []).push({ v, x, y: g + y, z, s, abs });
     this.bake(v, x, z, { x, y: g + y, z, s, jitter, ao });
     if (solid) this.solids.push([x, z, solid]);
     return this;
@@ -267,7 +298,7 @@ export class Island {
 
   /** Attach an object to the ground under it so it rides that chunk. */
   stand(obj, x, z, { y = 0, abs = false, ry = 0, pop = -1, solid = 0 } = {}) {
-    const g = abs ? 0 : (this.heightAt(x, z) ?? 0);
+    const g = abs ? 0 : this.floor(x, z, solid);
     obj.position.set(x, g + y, z);
     if (ry) obj.rotation.y = ry;
     const c = this.chunkAt(x, z);

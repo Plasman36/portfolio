@@ -140,8 +140,6 @@ async function boot() {
   let dwell = 0;
   ctx.onHover = (h) => {
     clearTimeout(dwell);
-    // only things that do something when clicked, and the photos, say what they are
-    hud.label(!h?.tip ? '' : typeof h.label === 'function' ? h.label() : h.label);
     if (!h || h.quiet || h.creature) return;
     audio.hover(h.note || h.part || 0);
     corners.k.x = 0.5;
@@ -223,6 +221,8 @@ async function boot() {
     audio.pan = clamp((pointer.x / stage.width - 0.5) * 1.1, -0.6, 0.6);
     const h = pointer.hot;
     stage.hi = damp(stage.hi, h ? 1 : 0, 10, dt);
+    // only things that do something when clicked, and the photos, say what they are
+    hud.label(!h?.tip ? '' : typeof h.label === 'function' ? h.label() : h.label);
     corners.show(h && !h.quiet && !h.creature ? h : null, dt);
     const g = pointer.onGround;
     tile.visible = !!g?.isl && !h && !g.wet && !pointer.touch && !pointer.overUi && !pointer.away;

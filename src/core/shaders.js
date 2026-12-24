@@ -232,6 +232,9 @@ void main() {
     c = mix(uShallow, uDeep, step(0.45, r));
     lit = step(0.78, r);
     c = mix(c, uLight, lit);
+    // a pale lip where it goes over the edge
+    float lip = step(-0.3 - 0.14 * h21(vec2(q.x, tt)), vShore.y);
+    c = mix(c, uLava.x > 0.5 ? uLight : uFoam, lip * 0.85);
   } else {
     vec2 q = floor(vW.xz * 4.0) / 4.0;
     float w1 = sin(q.x * 1.15 + tt * 0.8 + sin(q.y * 1.4 + tt * 0.6) * 1.3);
