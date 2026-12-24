@@ -1,4 +1,5 @@
 import '@fontsource-variable/rubik/wght.css';
+import './ui/font.css';
 import './ui/styles.css';
 import './ui/cv.css';
 import { Stage } from './core/stage.js';
@@ -27,7 +28,7 @@ boot().catch((e) => {
 
 async function boot() {
   history.scrollRestoration = 'manual';
-  let font = document.fonts.load('1em "Rubik Variable"').then(() => (font = null), () => {});
+  let font = Promise.all(['Rubik Variable', 'Blocks'].map((f) => document.fonts.load(`1em "${f}"`))).then(() => (font = null), () => {});
   // reduced: islands are simply there instead of flying in, and nothing shakes the view
   const ctx = { reduced: root.classList.contains('is-reduced'), quality: window.start.quality };
   const stage = (ctx.stage = new Stage(window.start));

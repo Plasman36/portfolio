@@ -1,4 +1,5 @@
 import '@fontsource-variable/rubik/wght.css';
+import './ui/font.css';
 import './ui/cv.css';
 import './ui/page.css';
 import { resumeHTML } from './ui/resume.js';

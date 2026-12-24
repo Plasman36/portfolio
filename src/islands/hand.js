@@ -1,11 +1,12 @@
 import * as THREE from '../core/three.js';
-import { Island, polyDist, setRod } from '../world/island.js';
+import { Island, setRod } from '../world/island.js';
 import { Vox, glow } from '../voxel/vox.js';
 import { shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { cube } from '../core/batch.js';
 import { Spring, clamp, damp, hash, lerp, noise } from '../core/utils.js';
-import { scatter, sign, strata } from './common.js';
+import { sign, strata } from './common.js';
+import { Copper, bus, bypass, capacitor, chip, inline, lamp, pulses } from './circuit.js';
 
 const W = [0xf6f8fc, 0xebf0f7];
 const INK = 0x2b3450;
@@ -20,7 +21,7 @@ export function* build(ctx, index) {
   const P = ctx.stage.portrait;
   const L = P
     ? { rx: 11, rz: 14.4, title: [-7.3, -11], hand: [0.4, -0.6], joint: [-7, 8.4], mcu: [0.6, 8.6], vr: [7.4, 8.2], entry: [0, -14], exit: [0, 14] }
-    : { rx: 16, rz: 9.8, title: [-14.2, -5.8], hand: [6.8, -1.6], joint: [1.7, 4.2], mcu: [6.8, 5.3], vr: [13.0, 2.6], entry: [-1.5, -9.6], exit: [-4, 9.6] };
+    : { rx: 16, rz: 9.8, title: [-14.2, -5.8], hand: [6.8, -1.6], joint: [1.7, 4.2], mcu: [6.8, 5.75], vr: [13.0, 2.6], entry: [-1.5, -9.6], exit: [-4, 9.6] };
   isl.def = {
     id: 'hand',
     focus: P ? [0, 0] : [0, 0.2],
@@ -46,10 +47,6 @@ export function* build(ctx, index) {
     return true;
   };
   const holes = P ? [[-9.2, -10.8], [9, -10.6], [-9.2, 11], [9, 11]] : [[-14, -7.4], [14, -7.2], [-13.8, 7.6], [13.8, 7.4]];
-  const traces = P
-    ? [[[-9, -5.4], [-4, -5.4], [-2, -3.4], [-2, 2.6]], [[0.6, 7], [0.6, 3]], [[-7, 7], [-7, 3.4], [-4, 0.6]], [[7.4, 6.8], [7.4, 2.4], [4.4, -0.6]], [[2.6, 9], [5.4, 9]], [[-5.6, 9], [-1.8, 9]], [[8.6, -6], [5, -6], [3, -4]]]
-    : [[[-14, 8.4], [-3, 8.4], [-0.4, 5.8], [4, 5.8]], [[-0.6, -8], [-0.6, -3], [2.4, 0], [4, 0]], [[6.6, 4], [6.6, 0.6]], [[9.4, 5.6], [10.6, 5.6], [12, 4.4]], [[1.6, 3.2], [1.6, 1.4], [3.8, -0.8]], [[14.6, 1.6], [14.6, -4], [11.8, -6.8], [6, -6.8]], [[-14, -8.2], [-3, -8.2], [-1.6, -6.8]], [[8.8, 7.6], [14, 7.6]]];
-  isl.traces = traces;
   isl.land({
     x0: -17, x1: 17, z0: -15.5, z1: 15.5,
     mask: (x, z) => inside(x, z) || (!P && x > 15.9 && x < 17 && z > -6 && z < -3.4),
@@ -60,11 +57,8 @@ export function* build(ctx, index) {
         if (d < 1.05) return GOLD[0];
       }
       if (z > L.rz - 1.6 && x > 5.2 && x < L.rx - 2.6) return Math.floor(x * 2) % 2 ? GOLD[1] : 0x2458bd;
-      if (Math.hypot(x - hx, z - hz) < 3.9 && Math.hypot(x - hx, z - hz) > 3.3) return GOLD[0];
-      for (const t of traces) if (polyDist(t, x, z) < 0.24) return GOLD[(hash(Math.floor(x * 2), Math.floor(z * 2)) * 2) | 0];
       const i = Math.floor(x * 2);
       const k = Math.floor(z * 2);
-      if (hash(i, k, 40) > 0.988) return GOLD[0];
       return shade(((i >> 1) + (k >> 1)) & 1 ? 0x2f6fe4 : 0x2b69da, (noise(x * 0.3, z * 0.3, 2) - 0.5) * 0.18);
     },
     soil: strata([[1, 0x2458bd, 0x2458bd], [1, 0xefe3b4, 0xe8dba6], [1, 0xd98f4a, 0xd98f4a], [1, 0xefe3b4, 0xe8dba6], [3, 0x33406e, 0x2d3963], [30, 0x3b4a80, 0x344274]], (s) => (s > 0.985 ? glow(0x63f2a2, 11) : 0x4a5a94), 0.05),
@@ -76,30 +70,64 @@ export function* build(ctx, index) {
   title(isl, ['Bionic', 'Hand'], { x: L.title[0], z: L.title[1], s: P ? 0.17 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xffb52e, tilt: -0.24, tall: 1.18, gap: 1.3, delay: 0.1 });
   sign(isl, '2025', P ? 6.6 : 1.4, P ? -12.6 : -7.4, { wood: 0x2a3044, frame: 0x59668a, face: glow(0x63f2a2, 9), s: 0.082 });
 
-  bigHand(isl, ctx, hx, hz, P);
+  const fingers = bigHand(isl, ctx, hx, hz, P);
   jointStand(isl, ctx, ...L.joint);
   teensy(isl, ctx, ...L.mcu);
   headset(isl, ctx, ...L.vr);
-  pulses(isl, ctx, traces);
 
   yield;
-  // ---- components ------------------------------------------------------------------------
-  const used = [[...L.hand, 4.8], [...L.joint, 2.8], [...L.mcu, 3.7], [...L.vr, 2.8]];
-  const free = (x, z) =>
-    inside(x, z) && inside(x + 1, z + 1) && inside(x - 1, z - 1) && used.every(([a, b, r]) => Math.hypot(x - a, z - b) > r) && holes.every(([a, b]) => Math.hypot(x - a, z - b) > 1.6) &&
-    traces.every((t) => polyDist(t, x, z) > 0.7) && !(z > L.title[1] - 1.4 && z < L.title[1] + 4.6 && x > L.title[0] - 1 && x < L.title[0] + 12.6) && !(z > L.rz - 2.2 && x > 4) && !(P && z < L.title[1]) &&
-    !(Math.abs(x - (P ? 6.6 : 1.4)) < 2.4 && Math.abs(z - (P ? -12.6 : -7.4)) < 1);
-  const set = [];
+  // ---- wiring ----------------------------------------------------------------------------
+  const cu = new Copper(isl);
+  const net = wires(L, P);
+  for (const f of net.frames) cu.frame(...f);
+  const all = [...net.fingers, ...net.lines];
+  for (const t of all) cu.line(t);
+  for (const [x, z] of net.vias) cu.via(x, z);
   yield;
-  scatter(isl, 260, L.rx * 2, L.rz * 2, (x, z) => free(x, z) && set.every(([a, b]) => Math.hypot(a - x, b - z) > 1.45), (x, z, i) => {
-    set.push([x, z]);
-    const kind = i % 7;
-    if (kind === 0) isl.put(capacitor([0x2e9fd8, 0x2b3450, 0x7a4fd0][i % 3], 7 + (i % 4)), x, z, { solid: 0.5 });
-    else if (kind === 1 || kind === 5) isl.put(resistor(i), x, z, { rot: i % 2, solid: 0.4 });
-    else if (kind === 2) isl.put(chip(8 + (i % 3) * 2, 6 + (i % 2) * 2), x, z, { rot: i % 2, solid: 0.6 });
-    else if (kind === 3) led(isl, ctx, x, z, [0x63f2a2, 0xff5d6c, 0xffc93c, 0x5fd8ff][i % 4], i);
-    else if (kind === 4) isl.put(smd(i), x, z, { rot: i % 2 });
-    else isl.put(new Vox().box(-3, 0, -1, 6, 2, 3, CHIP).box(-3, 2, 0, 1, 3, 1, GOLD).box(-1, 2, 0, 1, 3, 1, GOLD).box(1, 2, 0, 1, 3, 1, GOLD), x, z, { solid: 0.3 });
+
+  // one lamp and one resistor for every finger, in its line
+  const lit = net.fingers.map((t, i) => {
+    const [x, , z] = [t[0][0], 0, net.lamps];
+    inline(cu, 'smd', x, net.smds, 1, 1);
+    const f = fingers[4 - i]; // the little finger is on the left
+    return { f, m: lamp(isl, cu, x, z, 0x63f2a2, () => ((f.nudge = 0.7), ctx.audio.twang(0.7, f.i))) };
+  });
+  for (const [n, x, z, turn, d] of net.chips) {
+    isl.put(chip(n, d), x, z, { s: 0.25, rot: turn, y: 0.05, solid: 0.9 });
+  }
+  net.caps.forEach(([x, z, turn], i) => capacitor(isl, ctx, cu, x, z, [0x7a4fd0, 0x2e9fd8, 0xf0568c, 0x2fa66a][i % 4], turn));
+  net.across.forEach(([x, z, turn], i) => inline(cu, 'resistor', x, z, turn, i + 3));
+  net.loose.forEach(([x, z, turn], i) => bypass(cu, x, z, turn, i));
+  // plated holes all round the edge, where there is room
+  const [ex, ez] = [L.rx - 0.75, L.rz - 0.75];
+  const cut = 2.4;
+  const edge = [[-ex + cut, -ez], [ex - cut, -ez], [ex, -ez + cut], [ex, ez - cut], [ex - cut, ez], [-ex + cut, ez], [-ex, ez - cut], [-ex, -ez + cut], [-ex + cut, -ez]];
+  edge.slice(1).forEach(([bx, bz], i) => {
+    const [ax, az] = edge[i];
+    const n = Math.round(Math.hypot(bx - ax, bz - az) / 1.4);
+    for (let q = 0; q < n; q++) {
+      const x = Math.round((ax + ((bx - ax) * q) / n) * 8) / 8;
+      const z = Math.round((az + ((bz - az) * q) / n) * 8) / 8;
+      const room = [-0.6, 0.6].every((d) => inside(x + d, z) && inside(x, z + d));
+      if (room && cu.clear(x, z) && !isl.taken(x, z, 0.5) && holes.every(([a, b]) => Math.hypot(x - a, z - b) > 1.5) && !(z > L.rz - 2 && x > 4.8)) cu.via(x, z);
+    }
+  });
+  cu.bake();
+
+  const dots = pulses(isl, all);
+  const line = dots.slice(0, 5);
+  let flash = 0;
+  isl.onBurst = () => (flash = 1.2);
+  line.forEach((p) => (p.own = false));
+  isl.tick((dt) => {
+    flash = Math.max(0, flash - dt);
+    lit.forEach(({ f, m }, i) => {
+      // the signal runs ahead of the finger
+      const on = f.k.to > 0.25;
+      if (on && !f.was && line[i].d < 0) line[i].d = 0;
+      f.was = on;
+      m.visible = flash ? Math.random() < 0.5 : f.k.x > 0.22;
+    });
   });
 
   isl.nest = P ? [-4.6, 5.6] : [0.6, 7.6];
@@ -185,7 +213,7 @@ function bigHand(isl, ctx, x, z, P) {
       g.add(m);
       return m;
     });
-    fingers.push({ ...f, i, root, joints, tip, mid, cable, k: new Spring(0, 120, 11), poke: 0 });
+    fingers.push({ ...f, i, root, joints, tip, mid, cable, k: new Spring(0, 120, 11), poke: 0, nudge: 0 });
   }
   isl.stand(g, x, z, { ry: -0.12, pop: 0.25, solid: 2.4 });
   let pose = 0;
@@ -223,7 +251,8 @@ function bigHand(isl, ctx, x, z, P) {
     wrist.rotation.y = damp(wrist.rotation.y, clamp(((ctx.pointer?.local(isl)?.x ?? x) - x) * 0.05, -0.4, 0.4), 4, dt);
     for (const f of fingers) {
       const roll = Math.max(0, Math.sin(t * 1.15 - f.i * 0.55)) ** 6 * 0.55;
-      f.k.to = Math.max(POSES[pose][f.i], f.poke, pose ? 0 : roll * 0.8) + 0.06;
+      f.nudge = Math.max(0, f.nudge - dt);
+      f.k.to = Math.max(POSES[pose][f.i], f.poke, f.nudge ? 1 : 0, pose ? 0 : roll * 0.8) + 0.06;
       const k = f.k.step(dt);
       f.joints.forEach((j, q) => {
         const m = f.i === 0 ? [0.75, 0.95][q] : [1.2, 1.5, 1.1][q];
@@ -245,6 +274,7 @@ function bigHand(isl, ctx, x, z, P) {
       setRod(f.cable[2], b, c, 0.045);
     }
   };
+  return fingers;
 }
 const _w = new THREE.Vector3();
 
@@ -320,58 +350,68 @@ function headset(isl, ctx, x, z) {
   };
 }
 
-/** Bright cells running along the gold traces. */
-function pulses(isl, ctx, traces) {
-  const all = traces.map((t, i) => {
-    const m = cube(0xffffff);
-    m.scale.set(0.5, 0.08, 0.5);
-    isl.group.add(m);
-    let len = 0;
-    for (let q = 0; q < t.length - 1; q++) len += Math.hypot(t[q + 1][0] - t[q][0], t[q + 1][1] - t[q][1]);
-    return { t, m, len, o: hash(i, 3) * 20 };
+/** Where every line runs: from the controller to the part it drives, with corners of 45 degrees. */
+function wires(L, P) {
+  const [hx, hz] = L.hand;
+  const [mx, mz] = L.mcu;
+  const [vx, vz] = L.vr;
+  const [jx, jz] = L.joint;
+  // five lines side by side, one per finger, closing in on the foot of the hand
+  const [turnAt, foot, tight] = P ? [2.5, 0.7, 0.72] : [1.35, -0.1, 0.72];
+  const fingers = [-2, -1, 0, 1, 2].map((o) => {
+    const a = mx + o;
+    const b = hx + o * tight;
+    return [[a, mz - 0.6], [a, turnAt], [b, turnAt - Math.abs(a - b)], [b, foot]];
   });
-  isl.tick((dt, time) => {
-    for (const p of all) {
-      let d = ((time * 5 + p.o) % (p.len + 9)) - 1;
-      p.m.visible = d > 0 && d < p.len && isl.state === 'up';
-      if (!p.m.visible) continue;
-      for (let q = 0; q < p.t.length - 1; q++) {
-        const [ax, az] = p.t[q];
-        const [bx, bz] = p.t[q + 1];
-        const l = Math.hypot(bx - ax, bz - az);
-        if (d <= l) {
-          p.m.position.set(Math.floor(lerp(ax, bx, d / l) * 2) / 2 + 0.25, 0.03, Math.floor(lerp(az, bz, d / l) * 2) / 2 + 0.25);
-          break;
-        }
-        d -= l;
-      }
-    }
-  });
+  const frames = [[hx, hz, P ? 5.2 : 5.75, P ? 4.4 : 4.75], [mx + 0.1, mz, 6.5, 2.5], [jx, jz, 3.375, 2.375], [vx, vz, 3.25, 3.25]];
+  if (P)
+    return {
+      fingers, frames, smds: 5.75, lamps: 3.9,
+      lines: [
+        ...bus([[-5.8, 8.5], [-2.4, 8.5]], 2), // the joint
+        ...bus([[3.2, 8.5], [6.6, 8.5]], 2), // the headset
+        [[5.75, 13], [5.75, 12.25], [2.75, 9.25], [2.75, 9]], // supply
+        [[6.75, 13], [6.75, 12.5], [3.4, 9.15], [3.4, 9]],
+        [[7.75, 13], [7.75, 8.6]],
+        [[-6.9, 11], [-2.5, 11], [-0.75, 9.25], [-0.75, 9]], // rails with the capacitors between them
+        [[-8.2, 12.25], [-1.5, 12.25], [0.25, 10.5], [0.25, 9]],
+        ...bus([[-5.2, 1.375], [-4.5, 1.375], [-2.5, -0.625], [-1, -0.625]], 4), // drivers beside the hand
+        ...bus([[6.4, -2.625], [5.5, -2.625], [3.5, -0.625], [1.8, -0.625]], 4),
+        ...bus([[-6.8, 1.375], [-7.6, 1.375], [-8.5, 2.275], [-8.5, 6.3], [-7.5, 7.3], [-7.5, 8]], 2),
+        ...bus([[8, -2.625], [8.4, -2.625], [9, -2.025], [9, 5.6], [8, 6.6], [8, 8]], 2),
+        [[4.75, 1.5], [4.75, 6.25], [3.25, 7.75], [3.25, 8.4]],
+        [[6.5, 1.5], [6.5, 6.75]],
+      ],
+      vias: [[6.5, 1.5], [6.5, 6.75], [4.75, 1.5], [-6.9, 11]],
+      chips: [[4, -6, 1.5, 1], [4, 7.2, -2.5, 1]],
+      caps: [[-6, 11.625, 0], [-3.6, 11.625, 0], [5.625, 2.6, 1], [5.625, 5.2, 1]],
+      across: [],
+      loose: [[-4.4, 4.6, 0], [-4.4, 6, 0], [-9, -2.6, 1], [-5.4, -2.2, 0], [5.6, -5.4, 0], [8.2, -5.4, 1]],
+    };
+  return {
+    fingers, frames, smds: 3.75, lamps: 2.3,
+    lines: [
+      ...bus([[1.5, 3.8], [1.5, 2.85], [2, 2.35], [3.5, 2.35], [4, 2.85], [4, 5.2]], 2), // the joint
+      ...bus([[9.4, 5.5], [11, 5.5], [12.75, 3.75], [12.75, 2.8]], 2), // the headset
+      [[5.75, 8.4], [5.75, 6.4]], // supply
+      [[6.75, 8.4], [6.75, 6.4]],
+      [[7.75, 8.4], [7.75, 6.4]],
+      [[9.75, 8.4], [9.75, 7.65], [8.75, 6.65], [8.75, 6.3]],
+      [[11.75, 8.4], [11.75, 7.25]],
+      [[11, 6.75], [10.25, 6.0], [9.4, 6.0]],
+      [[-10.9, 6.75], [2.4, 6.75], [3.4, 5.75], [3.8, 5.75]], // rails with the capacitors between them
+      [[-12.6, 8], [3, 8], [4.5, 6.5], [4.5, 6.3]],
+      ...bus([[2, -3.125], [2.6, -3.125], [4, -1.725], [5.2, -1.725]], 4), // drivers beside the hand
+      ...bus([[11.6, -4.125], [11.1, -4.125], [9.1, -2.125], [8.4, -2.125]], 4),
+      ...bus([[0.6, -3.125], [0.2, -3.125], [-0.4, -3.725], [-0.4, -6.2], [0.4, -7], [0.4, -7.4]], 3), // the year sign
+      ...bus([[13, -4.125], [13.4, -4.125], [13.75, -3.775], [13.75, 0.6], [13.25, 1.1], [13.25, 2.4]], 2),
+      [[13.2, -6.6], [8.6, -6.6]],
+      [[12.8, -8], [8.6, -8]],
+    ],
+    vias: [[-10.9, 6.75], [8.6, -6.6], [8.6, -8]],
+    chips: [[4, 1.3, -3, 1], [4, 12.3, -4, 1]],
+    caps: [[-10, 7.375, 0], [-7.4, 7.375, 0], [-1.2, 7.375, 0], [11.75, 6.75, 1], [11.7, -7.3, 0]],
+    across: [[-4.75, 7.375, 1], [-3.75, 7.375, 1], [9.75, -7.3, 1]],
+    loose: [[1.2, 0.2, 0], [11.6, 0.4, 1], [3.6, -5.6, 1], [4.8, -7.6, 0], [15.1, 4.1, 1]],
+  };
 }
-
-function led(isl, ctx, x, z, c, i) {
-  const v = new Vox().box(-2, 0, -2, 4, 1, 4, W[1]).box(-1, 1, -1, 3, 3, 3, glow(c, 9)).box(-1, 4, -1, 2, 1, 2, glow(c, 13));
-  const m = isl.mesh(v, { s: 0.125 });
-  isl.stand(m, x, z);
-  isl.hot({ obj: m, quiet: true, box: [x, 0, z, 0.7, 0.8, 0.7], lift: 0.3, grow: 0.35, onEnter: () => ctx.audio.note([0, 2, 4, 7, 9][i % 5] + 12, 0.45, 'chip') });
-}
-function capacitor(c, h) {
-  const v = new Vox();
-  v.cyl('y', 0, 0, 0, 1, 3, INK).cyl('y', 0, 0, 1, h, 3.4, (a, b, k) => (a < -1 && k > 0 ? 0xf4f7fc : c)).cyl('y', 0, 0, h + 1, 1, 2.8, PIN);
-  return v.box(-3, h + 1, 0, 6, 1, 1, 0xaab5c8);
-}
-function resistor(i) {
-  const v = new Vox().box(-7, 1, 0, 14, 1, 1, PIN).box(-7, 0, 0, 1, 1, 1, PIN).box(6, 0, 0, 1, 1, 1, PIN).box(-4, 0, -1, 8, 3, 3, 0xe8c48e);
-  [0xff5d5d, 0x7a4fd0, 0xffc93c, 0x3ba55c, 0x2b3450].forEach((c, k) => hash(i, k) < 0.75 && v.box(-3 + k * 2 - (k > 3 ? 1 : 0), 0, -1, 1, 3, 3, c));
-  return v;
-}
-function chip(w, d) {
-  const v = new Vox().box(-w / 2, 1, -d / 2, w, 2, d, CHIP).box(-w / 2 + 1, 3, -d / 2 + 1, 1, 1, 1, 0x8b97b8);
-  for (let a = -w / 2 + 1; a < w / 2; a += 2) v.box(a, 0, -d / 2 - 1, 1, 2, 1, PIN).box(a, 0, d / 2, 1, 2, 1, PIN);
-  return v.box(-w / 2 + 2, 2, d / 2 - 1, w - 4, 1, 1, 0x4a5470);
-}
-function smd(i) {
-  const c = [0xb98a56, 0x2a3044, 0xc9a26a][i % 3];
-  return new Vox().box(-2, 0, -1, 4, 2, 2, c).box(-3, 0, -1, 1, 2, 2, PIN).box(2, 0, -1, 1, 2, 2, PIN).box(-2, 0, 2, 4, 1, 2, c).box(-3, 0, 2, 1, 1, 2, PIN).box(2, 0, 2, 1, 1, 2, PIN);
-}
-

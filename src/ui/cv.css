@@ -1,10 +1,10 @@
 /* The resume sheet, shared by the pop-up on the islands and the stand-alone page. */
-.cv__head h1, .cv__head h2 { font-size: 2em; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.cv__head h1, .cv__head h2 { font: 400 2.1em/1.1 var(--block); }
 .cv__head p { margin-top: 0.25em; }
 .cv__links { display: flex; flex-wrap: wrap; gap: 0.2em 1.4em; }
 .cv__page a:not(.btn) { color: #1d4fb8; text-underline-offset: 0.2em; }
 .cv__page section { margin-top: 1.7em; }
-.cv__page section > :is(h2, h3) { font-size: 1.3em; font-weight: 750; padding-bottom: 0.25em; border-bottom: 3px solid #ffc93c; margin-bottom: 0.7em; }
+.cv__page section > :is(h2, h3) { font: 400 1.35em/1.4 var(--block); padding-bottom: 0.25em; border-bottom: 3px solid #ffc93c; margin-bottom: 0.7em; }
 .cv__item { break-inside: avoid; }
 .cv__item + .cv__item { margin-top: 1.3em; }
 .cv__item > :is(h3, h4) { font-size: 1.08em; font-weight: 700; }

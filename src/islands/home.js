@@ -162,7 +162,7 @@ export function* build(ctx, index) {
   for (let i = 0; i < 260; i++) {
     const x = (R() - 0.5) * 32;
     const z = (R() - 0.5) * (P ? 27 : 20);
-    if (!free(x, z)) continue;
+    if (!free(x, z) || isl.taken(x, z, 0.8)) continue;
     const sandy = z > wetZ + 0.5 || rim(x, z) > 0.86;
     const r = R();
     if (sandy) {

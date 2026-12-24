@@ -123,7 +123,7 @@ export const ISLANDS = [
         body: 'Wrote C++ firmware for a Teensy 4.1 microcontroller, tuned through hardware-in-the-loop testing with direct proportional control.',
       },
       {
-        tab: 'VR control',
+        tab: 'VR',
         body: 'Next planned stage: a virtual reality system for intuitive, real-time control of the hand.',
       },
     ],

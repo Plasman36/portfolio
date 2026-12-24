@@ -1,0 +1,4 @@
+/* The block alphabet of the 3D titles as a font, made by tools/font.mjs. Names, headings, tabs
+   and buttons use it; sentences stay in Rubik. */
+@font-face { font-family: 'Blocks'; src: url('./blocks.woff2') format('woff2'); font-weight: 1 1000; font-display: swap; }
+:root { --block: 'Blocks', 'Rubik Variable', 'Rubik', system-ui, sans-serif; }
