@@ -188,6 +188,36 @@ const MODELS = {
       },
     };
   },
+  turtle() {
+    const g = new THREE.Group();
+    const c = [0x7fd08a, 0x72c47e];
+    const shell = new Vox().box(-4, 0, -5, 8, 1, 10, 0xe9d9a0).box(-4, 1, -5, 8, 2, 10, 0x2f8f7d).box(-3, 3, -4, 6, 1, 8, 0x37a18c).box(-2, 4, -3, 4, 1, 6, 0x37a18c);
+    shell.cut(-4, 0, -5, 1, 3, 1).cut(3, 0, -5, 1, 3, 1).cut(-4, 0, 4, 1, 3, 1).cut(3, 0, 4, 1, 3, 1);
+    shell.box(-1, 4, -2, 2, 1, 4, 0xffc93c).box(-3, 3, -1, 1, 1, 2, 0xffc93c).box(2, 3, -1, 1, 1, 2, 0xffc93c).box(-4, 1, 1, 1, 1, 2, 0x257565).box(-4, 1, -3, 1, 1, 2, 0x257565).box(3, 1, 1, 1, 1, 2, 0x257565).box(3, 1, -3, 1, 1, 2, 0x257565);
+    const body = part(shell);
+    const h = new Vox().box(-2, 0, 0, 4, 4, 4, c).box(-1, 0, -2, 2, 2, 2, c).box(-1, 1, 4, 2, 1, 1, 0x5cae6a);
+    eye(h, -2, 2, 3);
+    eye(h, 1, 2, 3);
+    const head = part(h);
+    head.position.set(0, 0.26, 0.5);
+    const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([x, z]) => {
+      const q = part(new Vox().box(-1, 0, -1, 2, 2, 3, c));
+      q.position.set(x * 0.34, 0, z * 0.32);
+      return q;
+    });
+    body.position.y = 0.16;
+    g.add(body, head, ...legs);
+    return {
+      g, hop: 0.24, stride: 0.95,
+      pose(t, m, k) {
+        const s = Math.sin(t * 16) * m;
+        legs.forEach((q, i) => ((q.position.y = Math.max(0, i % 3 ? s : -s) * 0.1), (q.rotation.x = k.air * 1.4 * (i < 2 ? -1 : 1))));
+        head.position.z = 0.5 + Math.sin(t * 1.7) * 0.04 * (1 - m);
+        head.rotation.y = Math.sin(t * 0.9) * 0.3 * (1 - m);
+        body.rotation.z = s * 0.06;
+      },
+    };
+  },
   penguin() {
     const g = new THREE.Group();
     const v = new Vox().box(-3, 0, -2, 6, 8, 5, 0x2b3557).box(-2, 0, 3, 4, 5, 1, 0xffffff).box(-2, 5, 3, 4, 2, 1, 0xffffff).cut(-3, 7, -2, 1, 1, 5).cut(2, 7, -2, 1, 1, 5);
@@ -229,9 +259,10 @@ const SOUND = {
   bee: (a) => a.buzz(0.6),
   frog: (a) => a.croak(0.6),
   penguin: (a) => a.honk(0.6),
+  turtle: (a) => (a.knock(0.35), a.squeak(0.25, 300)),
 };
 /** Which creature lives on which island. */
-const KINDS = { home: 'crab', ascension: 'drone', hand: 'hand', duck: 'duck', disc: 'ember', skills: 'bee', experience: 'frog', contact: 'penguin' };
+const KINDS = { home: 'crab', ascension: 'drone', hand: 'hand', duck: 'duck', disc: 'ember', skills: 'bee', experience: 'frog', projects: 'turtle', contact: 'penguin' };
 
 /** One small animal or machine per island. Once met, it joins the line behind the pointer. */
 export class Creatures {

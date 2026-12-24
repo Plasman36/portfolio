@@ -160,6 +160,7 @@ async function boot() {
     else h.onLeave?.();
   };
   ctx.onPart = (i, k) => {
+    islands[i]?.show?.(k);
     const h = partHot(i, k);
     if (!h) return;
     h.k.kick(9);

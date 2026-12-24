@@ -32,7 +32,7 @@ export class Walk {
     const doors = [isl.def.entry, isl.def.exit];
     for (const q of isl.cells) {
       const deck = decks?.get(q);
-      if (wet[q] && pool.lava && deck === undefined) continue;
+      if (wet[q] && (pool.lava || isl.deep) && deck === undefined) continue;
       const x = cellX(q);
       const z = cellZ(q);
       // where the stepping stones start, the very edge and low plants are fine

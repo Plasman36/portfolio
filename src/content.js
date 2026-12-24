@@ -215,6 +215,64 @@ export const ISLANDS = [
     ],
   },
   {
+    // Every part is a raft in the harbour. To add a project, add an entry: the rafts make room.
+    //  sign   the name on the raft, if the full one is too long for it
+    //  scene  the model on the raft, one of those in islands/scenes.js (without one it is a crate)
+    //  link   optional, a button that opens the project
+    id: 'projects',
+    nav: 'Projects',
+    creature: 'Turtle',
+    title: ['More', 'projects'],
+    rafts: true,
+    parts: [
+      {
+        tab: 'Magnetic Sword Holster',
+        sign: 'Sword holster',
+        meta: 'Hardware project',
+        body: 'A holster that holds a sword in place with magnets.',
+        scene: 'holster',
+      },
+      {
+        tab: 'Grocery List Compiler',
+        sign: 'Grocery list',
+        meta: 'Hackathon project',
+        body: 'Pulls items from websites and compiles them into one grocery list.',
+        scene: 'grocery',
+      },
+      {
+        tab: 'Lockinator',
+        meta: 'Hackathon project',
+        body: 'A focus device that uses TENS units. When your attention drifts, it shocks your arm into slapping you back to work.',
+        scene: 'lockinator',
+      },
+      {
+        tab: 'AI Calorie Tracker',
+        sign: 'Calorie tracker',
+        meta: 'Hackathon project',
+        body: 'Tracks calories by looking at your food with AI vision.',
+        scene: 'calories',
+      },
+      {
+        tab: 'You, Again?',
+        meta: 'GMTK Game Jam 2025, team of three',
+        stat: 'Top 15%',
+        unit: 'for enjoyment',
+        body: 'A 2D puzzle platformer where every death leaves a clone that repeats your moves. The jam had 9,512 entries.',
+        link: { text: 'Play on itch.io', href: 'https://plasman3050.itch.io/you-again' },
+        scene: 'again',
+      },
+      {
+        tab: 'Gradient Descent',
+        meta: 'GMTK Game Jam 2026, team of five',
+        stat: 'Top 2%',
+        unit: 'for audio',
+        body: 'A roguelike deckbuilder based on the card game Speed. Also top 4% for enjoyment, out of over 10,000 entries.',
+        link: { text: 'Play on itch.io', href: 'https://plasman3050.itch.io/gradient-descent' },
+        scene: 'gradient',
+      },
+    ],
+  },
+  {
     id: 'skills',
     nav: 'Skills',
     creature: 'Bee',

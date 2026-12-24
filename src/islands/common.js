@@ -48,6 +48,17 @@ export function pipe(v, pts, r, c) {
   return v;
 }
 
+const PLANK = [0xc98d52, 0xbd8148, 0xd39a5f];
+/** A plank deck on logs with a post at each corner, for the rafts. Its top is at 3 cells. */
+export function raft(hw = 26, hd = 16, dark = 0x7a4d28) {
+  const v = new Vox();
+  for (let k = -hd; k < hd; k += 4) v.box(-hw, 1, k, hw * 2, 2, 4, (a, b, c) => (c === k + 3 ? dark : PLANK[(hash(a >> 4, k) * 3) | 0]));
+  v.box(-hw, 1, -hd, 1, 2, hd * 2, dark).box(hw - 1, 1, -hd, 1, 2, hd * 2, dark);
+  for (const a of [-24, -9, 6, 20]) v.cyl('z', a, 0, -hd - 1, hd * 2 + 2, 2.4, 0x8a5a2f);
+  for (const a of [-hw + 1, hw - 3]) for (const b of [-hd + 1, hd - 3]) v.box(a, 3, b, 2, 5, 2, dark);
+  return v;
+}
+
 export const hazard = (a = 0xffc93c, b = 0x2a3148) => (x, y, z) => (((x + y + z) >> 1) & 1 ? a : b);
 
 /** A small standing light with a glowing head. */

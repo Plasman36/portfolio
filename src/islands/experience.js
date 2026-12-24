@@ -4,7 +4,7 @@ import { Vox, glow, sway } from '../voxel/vox.js';
 import { bush, flower, lamp, mix, rock, tree, tuft } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { clamp, damp, hash, lerp, noise, range, smooth } from '../core/utils.js';
-import { scatter, strata } from './common.js';
+import { raft, scatter, strata } from './common.js';
 
 const PINK = [0xffa9c9, 0xff96bd, 0xffc0d8];
 const WOOD = [0xc98d52, 0xbd8148, 0xd39a5f];
@@ -188,12 +188,7 @@ function stop(isl, ctx, x, z, i, fill, { K, float }) {
   const g = new THREE.Group();
   g.scale.setScalar(K);
   if (float) {
-    const v = new Vox();
-    for (let k = -16; k < 16; k += 4) v.box(-26, 1, k, 52, 2, 4, (a, b, c) => (c === k + 3 ? DARK : WOOD[(hash(a >> 4, k) * 3) | 0]));
-    v.box(-26, 1, -16, 1, 2, 32, DARK).box(25, 1, -16, 1, 2, 32, DARK);
-    for (const a of [-24, -9, 6, 20]) v.cyl('z', a, 0, -17, 34, 2.4, 0x8a5a2f);
-    for (const a of [-25, 23]) for (const b of [-15, 13]) v.box(a, 3, b, 2, 5, 2, DARK);
-    g.add(isl.mesh(v, { s: 0.125 }));
+    g.add(isl.mesh(raft(), { s: 0.125 }));
     // creatures can walk on it
     const top = 0.375 * K - 0.2;
     for (let a = -3.2 * K; a < 3.2 * K; a += 0.5) for (let b = -2 * K; b < 2 * K; b += 0.5) isl.deck(x + a + 0.25, z + b + 0.25, top);

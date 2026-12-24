@@ -12,7 +12,7 @@ const CHUNK = PER * CELL; // chunk width in world units
 const NEXT = [1, -1, N, -N];
 
 // Each island keeps its own random numbers: add new names at the end.
-const SEED = ['home', 'ascension', 'hand', 'duck', 'disc', 'skills', 'experience', 'contact'];
+const SEED = ['home', 'ascension', 'hand', 'duck', 'disc', 'skills', 'experience', 'contact', 'projects'];
 
 /** Distance from a point to a polyline [[x, z], ...]. */
 export function polyDist(pts, x, z) {

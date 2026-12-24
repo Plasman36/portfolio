@@ -109,7 +109,7 @@ function campfire(isl, ctx, x, z) {
   const seats = [];
   const open = -0.32; // the direction of the viewer
   for (let j = 0; j < 4; j++) {
-    const a = open + 1.02 + j * 1.42;
+    const a = open + 0.95 + j * 1.3;
     const [cx, cz] = [x + Math.sin(a) * R, z + Math.cos(a) * R];
     const [tx, tz] = [Math.cos(a), -Math.sin(a)];
     const m = isl.mesh(new Vox().cyl('x', 0, 0, -15, 30, 2.2, (p, q, r) => (p === -15 || p === 14 ? (Math.hypot(q + 0.5, r + 0.5) < 1.2 ? 0xd9a566 : 0xc98d52) : LOG[(q + 4 + (r >> 1)) % 3 | 0])).box(-9, 1, -2, 6, 1, 3, SNOW).box(5, 1, -1, 5, 1, 3, SNOW), { s: 0.125 });
@@ -120,6 +120,11 @@ function campfire(isl, ctx, x, z) {
       isl.deck(...q, 0.44);
     }
   }
+  // and a stump for one more
+  const [ux, uz] = [x + Math.sin(open + 5.9) * R, z + Math.cos(open + 5.9) * R];
+  isl.stand(isl.mesh(new Vox().cyl('y', 0, 0, 0, 4, 4, (p, q, r) => (q === 3 && Math.hypot(p + 0.5, r + 0.5) < 3 ? 0xd9a566 : LOG[(p + r + 9) % 3 | 0])), { s: 0.125 }), ux, uz, { pop: 0.62 });
+  seats.push([ux, uz]);
+  isl.deck(ux, uz, 0.5);
   isl.camp = { x, z, seats };
 
   // ring of stones, crossed logs and embers

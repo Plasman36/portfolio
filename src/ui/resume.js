@@ -33,6 +33,7 @@ export function resumeHTML({ h = 1 } = {}) {
     <section>${H(2, 'Projects')}
       ${entry('hand', '22-DOF robotic hand')}
       ${entry('duck', 'Duck Game AI')}
+      ${by('projects').parts.map((p) => `<article class="cv__item">${H(3, p.tab)}<p class="cv__meta">${esc(p.meta)}</p><p>${esc(p.body)}${p.stat ? ` ${esc(p.stat)} ${esc(p.unit)}.` : ''}${p.link ? ` <a href="${esc(p.link.href)}" target="_blank" rel="noopener">${esc(p.link.text)}</a>` : ''}</p></article>`).join('')}
     </section>
     <section>${H(2, 'Skills')}
       <dl class="cv__skills">${SKILLS.map((g) => `<div><dt>${esc(g.label)}</dt><dd>${g.items.map((i) => esc(i.name)).join(', ')}</dd></div>`).join('')}</dl>

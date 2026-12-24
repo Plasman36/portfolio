@@ -95,6 +95,7 @@ export class Hud {
     else if (d.skills) this.skillPanel(isle);
     else if (d.contact) this.contactPanel(isle);
     else if (d.id === 'experience') this.cardSet(isle);
+    else if (d.rafts) this.raftPanel(isle);
     else this.tabPanel(isle);
     this.main.append(s);
   }
@@ -172,6 +173,45 @@ export class Hud {
       isle.bodies.push(b);
     });
     p.append(tabs, stack);
+    this.add(isle, p, 'panel');
+    this.select(isle.i, 0);
+  }
+
+  /** One project at a time. The rafts in the scene are the list, the buttons go round it. */
+  raftPanel(isle) {
+    const { d } = isle;
+    const p = el('div', 'panel pix panel--rafts');
+    const head = el('div', 'panel__top');
+    head.setAttribute('aria-live', 'polite');
+    isle.head = el('h3', 'panel__h');
+    isle.meta = el('p', 'panel__meta');
+    head.append(isle.head);
+    const stack = el('div', 'stack');
+    for (const q of d.parts) {
+      const b = el('div', 'part', `${q.stat ? `<p class="stat"><strong>${esc(q.stat)}</strong> ${esc(q.unit)}</p>` : ''}<p>${esc(q.body)}</p>`);
+      stack.append(b);
+      isle.bodies.push(b);
+    }
+    const row = el('div', 'turn');
+    const turn = (by) => this.select(isle.i, (isle.part + by + d.parts.length) % d.parts.length, true);
+    for (const [by, ic, text] of [[-1, icon.left, 'Previous project'], [1, icon.right, 'Next project']]) {
+      const b = el('button', 'btn btn--sq pix', ic);
+      b.type = 'button';
+      b.setAttribute('aria-label', text);
+      b.addEventListener('click', () => turn(by));
+      row.append(b);
+    }
+    isle.link = el('a', 'btn btn--main pix', '<span></span>');
+    isle.link.target = '_blank';
+    isle.link.rel = 'noopener';
+    row.append(isle.link);
+    p.append(head, isle.meta, stack, row);
+    p.addEventListener('keydown', (e) => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      turn(by);
+    });
     this.add(isle, p, 'panel');
     this.select(isle.i, 0);
   }
@@ -259,7 +299,7 @@ export class Hud {
 
   select(i, k, fromUi = false) {
     const isle = this.isles[i];
-    if (!isle?.tabs.length || (isle.part === k && isle.bodies[k].classList.contains('is-on'))) {
+    if (!isle?.bodies.length || (isle.part === k && isle.bodies[k].classList.contains('is-on'))) {
       if (fromUi) this.ctx.onPart?.(i, k);
       return;
     }
@@ -267,8 +307,18 @@ export class Hud {
     isle.tabs.forEach((t, j) => {
       t.setAttribute('aria-selected', String(j === k));
       t.tabIndex = j === k ? 0 : -1;
-      isle.bodies[j].classList.toggle('is-on', j === k);
     });
+    isle.bodies.forEach((b, j) => b.classList.toggle('is-on', j === k));
+    if (isle.head) {
+      const { tab, meta, link } = isle.d.parts[k];
+      isle.head.textContent = tab;
+      isle.meta.textContent = meta;
+      isle.link.hidden = !link;
+      if (link) {
+        isle.link.href = link.href;
+        isle.link.firstChild.textContent = link.text;
+      }
+    }
     isle.items[0].stale = true;
     if (fromUi) this.ctx.onPart?.(i, k);
   }

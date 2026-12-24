@@ -1,6 +1,6 @@
 // Ground heights live in one square grid of cells, big enough for any island.
 export const CELL = 0.5; // size of a cell in world units
-export const N = 192;
+export const N = 128;
 export const NONE = -128; // no ground here
 
 export const at = (i, k) => (k + N / 2) * N + i + N / 2;

@@ -11,6 +11,7 @@ const TUNES = {
   disc: { root: 196, scale: [0, 3, 5, 6, 10], bpm: 84, tone: 'anvil', fill: 0.42, amb: 'lava' },
   skills: { root: 261.6, scale: [0, 2, 4, 5, 9], bpm: 108, tone: 'pluck', fill: 0.58, amb: 'birds' },
   experience: { root: 277.2, scale: [0, 2, 5, 7, 9], bpm: 76, tone: 'pluck', fill: 0.5, amb: 'lake' },
+  projects: { root: 246.9, scale: [0, 2, 4, 7, 9], bpm: 100, tone: 'mallet', fill: 0.56, amb: 'waves' },
   contact: { root: 329.6, scale: [0, 2, 4, 7, 11], bpm: 80, tone: 'bell', fill: 0.42, amb: 'wind' },
 };
 
