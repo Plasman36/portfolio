@@ -21,6 +21,9 @@ const under = (x, z) => {
 const col = (q) => (q % N) - N / 2;
 const row = (q) => Math.floor(q / N) - N / 2;
 
+// Each island keeps its own random numbers: add new names at the end.
+const SEED = ['home', 'ascension', 'hand', 'duck', 'disc', 'skills', 'experience', 'contact'];
+
 /** Distance from a point to a polyline [[x, z], ...]. */
 export function polyDist(pts, x, z) {
   let best = 1e9;
@@ -59,7 +62,7 @@ export class Island {
     this.pops = [];
     this.state = 'down';
     this.t = 0;
-    this.R = rng(index * 997 + 13);
+    this.R = rng(SEED.indexOf(id) * 997 + 13); // by name, so moving an island does not rearrange it
     this.cells = null;
     this.pool = null;
     this.built = false;

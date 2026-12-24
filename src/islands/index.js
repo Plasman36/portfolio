@@ -1,3 +1,4 @@
+import { ISLANDS } from '../content.js';
 import * as home from './home.js';
 import * as ascension from './ascension.js';
 import * as hand from './hand.js';
@@ -7,5 +8,7 @@ import * as skills from './skills.js';
 import * as experience from './experience.js';
 import * as contact from './contact.js';
 
-/** Order here is the order down the page and must match ISLANDS in content.js. */
-export const BUILDERS = [home, ascension, hand, duck, disc, skills, experience, contact];
+const all = { home, ascension, hand, duck, disc, skills, experience, contact };
+
+/** The islands in the order of ISLANDS in content.js, which is the order down the page. */
+export const BUILDERS = ISLANDS.map((d) => all[d.id]);

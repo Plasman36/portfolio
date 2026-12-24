@@ -23,7 +23,7 @@ export const GALLERY = [
   { src: './gallery/hand.webp', caption: 'Bionic hand' },
   { src: './gallery/arena.webp', caption: 'Duck Game AI' },
   { src: './gallery/printer.webp', caption: '5-axis printer' },
-  { src: './gallery/jig.webp', caption: 'Welding jig' },
+  { src: './gallery/jig.webp', caption: 'Jig' },
 ];
 
 /**
@@ -73,7 +73,7 @@ export const SKILLS = [
 ];
 
 /**
- * One entry per island, in scroll order.
+ * One entry per island, in scroll order. Move an entry to move its island.
  *  title  the 3D sign (each string is a line)
  *  parts  the tabs in the text panel (on Experience: the cards, each with a `fact`); each one is
  *         linked to a model on the island
@@ -87,37 +87,17 @@ export const ISLANDS = [
     body: 'I am a Mechatronics Systems Engineering student at Simon Fraser University. I design, build and program electromechanical systems.',
   },
   {
-    id: 'ascension',
-    nav: 'Ascension Robotics',
-    creature: 'Mini drone',
-    title: ['Ascension', 'Robotics'],
-    heading: 'Drone Ammunition Lead',
-    meta: 'SFU Ascension Robotics, 2025 to present',
+    id: 'disc',
+    nav: 'DISC Alloys',
+    creature: 'Ember',
+    title: ['DISC Alloys'],
+    heading: 'Hardware for a UBC startup',
+    meta: 'Part-time position',
     parts: [
-      {
-        tab: 'Hopper',
-        stat: '>60%',
-        unit: 'lighter',
-        body: 'Developed six hopper designs to store and feed the ammunition of a gunner drone, cutting weight by over 60% with the same payload.',
-      },
-      {
-        tab: 'Indexer',
-        stat: '120',
-        unit: 'balls per minute',
-        body: 'Took ownership of the indexer in the final weeks before competition. It feeds consistently, and anti-jam software detects and clears faults automatically.',
-      },
-      {
-        tab: 'Netting',
-        stat: '42 mm',
-        unit: 'projectiles',
-        body: 'Designed and installed a tensioned net that protects the drone from projectiles fired at over 80 km/h, from any angle.',
-      },
-      {
-        tab: 'Assembly',
-        stat: '2 m',
-        unit: 'square drone',
-        body: 'Oversaw the mechanical and electrical integration of multiple subsystems, and supported repeated full teardowns and rebuilds of the drone.',
-      },
+      { tab: 'Cooling', body: "Worked on the cooling systems of the company's 5-axis printer." },
+      { tab: 'Table', body: 'Built a load-bearing table from waterjet-cut parts to hold multiple air compressors.' },
+      { tab: 'Jig', body: 'Made a jig that holds together at high temperatures and is easy to operate in welding gloves.' },
+      { tab: 'Tester', body: 'Working on a 3-point tensile tester, currently in development.' },
     ],
   },
   {
@@ -171,26 +151,38 @@ export const ISLANDS = [
     ],
   },
   {
-    id: 'disc',
-    nav: 'DISC Alloys',
-    creature: 'Ember',
-    title: ['DISC Alloys'],
-    heading: 'Hardware for a UBC startup',
-    meta: 'Part-time position',
+    id: 'ascension',
+    nav: 'Ascension Robotics',
+    creature: 'Mini drone',
+    title: ['Ascension', 'Robotics'],
+    heading: 'Drone Ammunition Lead',
+    meta: 'SFU Ascension Robotics, 2025 to present',
     parts: [
-      { tab: 'Cooling', body: "Worked on the cooling systems of the company's 5-axis printer." },
-      { tab: 'Table', body: 'Built a load-bearing table from waterjet-cut parts to hold multiple air compressors.' },
-      { tab: 'Jig', body: 'Made a jig that holds together at high temperatures and is easy to operate in welding gloves.' },
-      { tab: 'Tester', body: 'Working on a 3-point tensile tester, currently in development.' },
+      {
+        tab: 'Hopper',
+        stat: '>60%',
+        unit: 'lighter',
+        body: 'Developed six hopper designs to store and feed the ammunition of a gunner drone, cutting weight by over 60% with the same payload.',
+      },
+      {
+        tab: 'Indexer',
+        stat: '120',
+        unit: 'balls per minute',
+        body: 'Took ownership of the indexer in the final weeks before competition. It feeds consistently, and anti-jam software detects and clears faults automatically.',
+      },
+      {
+        tab: 'Netting',
+        stat: '42 mm',
+        unit: 'projectiles',
+        body: 'Designed and installed a tensioned net that protects the drone from projectiles fired at over 80 km/h, from any angle.',
+      },
+      {
+        tab: 'Assembly',
+        stat: '2 m',
+        unit: 'square drone',
+        body: 'Oversaw the mechanical and electrical integration of multiple subsystems, and supported repeated full teardowns and rebuilds of the drone.',
+      },
     ],
-  },
-  {
-    id: 'skills',
-    nav: 'Skills',
-    creature: 'Bee',
-    title: ['Skills'],
-    heading: 'Skills',
-    skills: true,
   },
   {
     id: 'experience',
@@ -221,6 +213,14 @@ export const ISLANDS = [
         go: 'ascension',
       },
     ],
+  },
+  {
+    id: 'skills',
+    nav: 'Skills',
+    creature: 'Bee',
+    title: ['Skills'],
+    heading: 'Skills',
+    skills: true,
   },
   {
     id: 'contact',

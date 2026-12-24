@@ -231,7 +231,8 @@ const SOUND = {
   frog: (a) => a.croak(0.6),
   penguin: (a) => a.honk(0.6),
 };
-export const KINDS = ['crab', 'drone', 'hand', 'duck', 'ember', 'bee', 'frog', 'penguin'];
+/** Which creature lives on which island. */
+const KINDS = { home: 'crab', ascension: 'drone', hand: 'hand', duck: 'duck', disc: 'ember', skills: 'bee', experience: 'frog', contact: 'penguin' };
 
 /** One small animal or machine per island. Once met, it joins the line behind the pointer. */
 export class Creatures {
@@ -242,7 +243,7 @@ export class Creatures {
     this.line = [];
     this.root = new THREE.Group();
     world.islands.forEach((isl, i) => {
-      const kind = KINDS[i];
+      const kind = KINDS[isl.id];
       const m = MODELS[kind]();
       const g = new THREE.Group();
       g.add(m.g);

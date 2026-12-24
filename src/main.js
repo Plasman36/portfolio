@@ -306,13 +306,15 @@ async function boot() {
       for (let i = 0; i < s * 30; i++) step(1 / 30, performance.now());
       stage.render();
     };
-    const go = (i) => {
+    const isle = (id) => (typeof id === 'string' ? ISLANDS.findIndex((d) => d.id === id) : id);
+    const go = (id) => {
+      const i = isle(id);
       work(i);
       scroll.go(i, { now: true });
       ff(5);
     };
     const __step = (dt) => step(dt, performance.now());
-    window.__p = { ctx, world, stage, scroll, islands, hud, beasts, pointer, ff, go, jobs, work, ready: performance.now(), __step };
+    window.__p = { ctx, world, stage, scroll, islands, hud, beasts, pointer, ff, go, isle, jobs, work, ready: performance.now(), __step };
   }
 }
 
