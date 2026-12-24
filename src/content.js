@@ -228,28 +228,28 @@ export const ISLANDS = [
       {
         tab: 'Magnetic Sword Holster',
         sign: 'Sword holster',
-        meta: 'Hardware project',
-        body: 'A holster that holds a sword in place with magnets.',
+        meta: 'Personal project',
+        body: 'A small device I made for my hobby, HEMA (historical European martial arts). It holds a longsword between uses and stays out of the way while sparring.',
         scene: 'holster',
       },
       {
         tab: 'Grocery List Compiler',
         sign: 'Grocery list',
         meta: 'Hackathon project',
-        body: 'Pulls items from websites and compiles them into one grocery list.',
+        body: 'Compiles a grocery list from websites.',
         scene: 'grocery',
       },
       {
         tab: 'Lockinator',
         meta: 'Hackathon project',
-        body: 'A focus device that uses TENS units. When your attention drifts, it shocks your arm into slapping you back to work.',
+        body: 'A focus device that uses TENS units to make you slap yourself back into focus.',
         scene: 'lockinator',
       },
       {
         tab: 'AI Calorie Tracker',
         sign: 'Calorie tracker',
         meta: 'Hackathon project',
-        body: 'Tracks calories by looking at your food with AI vision.',
+        body: 'Tracks calories using AI vision.',
         scene: 'calories',
       },
       {
