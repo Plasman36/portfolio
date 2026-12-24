@@ -2,6 +2,7 @@ import * as THREE from '../core/three.js';
 import { Island, blob, polyDist } from '../world/island.js';
 import { Vox, glow, sway } from '../voxel/vox.js';
 import { palm, rock, bush, tuft, flower, crate, barrel, tree, lamp, board, mix, shade } from '../voxel/kit.js';
+import { scatter, toy } from './common.js';
 import { title, label } from '../world/title.js';
 import { Carousel } from '../world/carousel.js';
 import { Spring, clamp, hash, noise } from '../core/utils.js';
@@ -100,7 +101,7 @@ export function* build(ctx, index) {
   yield;
   // ---- plants --------------------------------------------------------------------
   const palms = P
-    ? [[8.6, -5.6, 15], [6.4, -10.4, 13], [9.4, -1.6, 12], [-9.6, 9.0, 13], [-9.9, 4.4, 11]]
+    ? [[8.6, -5.6, 15], [7.6, -9.2, 13], [9.4, -1.6, 12], [-9.6, 9.0, 13], [-9.9, 4.4, 11]]
     : [[12.6, -6.2, 15], [14.6, -2.2, 12], [9.0, -8.4, 14], [-14.7, -5.6, 14], [-16.1, 6.2, 12], [14.2, 5.8, 12]];
   palms.forEach(([x, z, h], i) => {
     const p = isl.mesh(palm(i + 2, h), { s: 0.25, at: [0.5, 0, 0.5] });
@@ -155,16 +156,12 @@ export function* build(ctx, index) {
   const R = isl.R;
   const [dx, dz] = L.deck;
   const free = (x, z) =>
-    rim(x, z) < 0.93 && pool(x, z) > 1.3 && polyDist(path, x, z) > 1.2 && !(Math.abs(x - dx) < 5.4 && Math.abs(z - dz) < 4.2) &&
+    rim(x, z) < 0.93 && (P || Math.hypot(x + 6.1, z - 7.7) > 1.5) && pool(x, z) > 1.3 && polyDist(path, x, z) > 1.2 && !(Math.abs(x - dx) < 5.4 && Math.abs(z - dz) < 4.2) &&
     (P
       ? !(z > -10.4 && z < 0.4 && x < 8)
       : !(x > -13.6 && x < 9.6 && z > -6.4 && z < -0.6) && !(x > -14.2 && x < -2.6 && z > 0 && z < 7.6));
-  for (let i = 0; i < 260; i++) {
-    const x = (R() - 0.5) * 32;
-    const z = (R() - 0.5) * (P ? 27 : 20);
-    if (!free(x, z) || isl.taken(x, z, 0.8)) continue;
+  scatter(isl, 280, 32, P ? 27 : 20, free, (x, z, i, r) => {
     const sandy = z > wetZ + 0.5 || rim(x, z) > 0.86;
-    const r = R();
     if (sandy) {
       if (r < 0.16) isl.put(shell(i), x, z);
       else if (r < 0.24) isl.put(rock(i, 1.6 + R() * 1.4, [0xd9c7a0, 0xcdb98e]), x, z);
@@ -173,7 +170,7 @@ export function* build(ctx, index) {
     else if (r < 0.5) isl.put(flower(i, [0xff6f91, 0xffc93c, 0xffffff, 0xff9d5c][i % 4]), x, z);
     else if (r < 0.56) isl.put(bush(i, 3.2, undefined, 0xff6f91), x, z);
     else if (r < 0.6) isl.put(rock(i, 2.6, undefined, 0x6fd05c), x, z);
-  }
+  });
   // jungle wall along the back ridge
   for (let x = -13; x < 14; x += 1.25) {
     const z = L.back - 1.5 + Math.sin(x * 1.7) * 0.5;
@@ -187,10 +184,19 @@ export function* build(ctx, index) {
   // ---- beach things ----------------------------------------------------------------
   const [px, pz] = L.pool;
   const put = (v, x, z, o) => isl.put(v, x, z, o);
+  const parasol = (x, z) => {
+    let w = 0;
+    const m = toy(isl, ctx, umbrella(), x, z, { solid: 0.5, label: 'Parasol', enter: () => ((w = Math.max(w, 5)), ctx.audio.whoosh(0.4)), poke: () => ((w = 18), ctx.audio.whoosh(0.9)) });
+    isl.tick((dt) => {
+      if (w < 0.02) return;
+      m.rotation.y += w * dt;
+      w *= Math.exp(-1.5 * dt);
+    });
+  };
   if (P) {
     put(surfboard(0xff6f61, 0xffffff), -8.7, 7.2, { y: -0.2, solid: 0.4 });
     put(surfboard(0x3a86ff, 0xffc93c), -7.8, 7.5, { y: -0.3, solid: 0.4 });
-    put(umbrella(), -5.6, 10.6, { solid: 0.5 });
+    parasol(-5.6, 10.6);
     put(crate(7), 8.4, 1.2, { solid: 0.7 });
     put(crate(5, 0xc98d52), 8.5, 1.1, { y: 0.87 });
     put(barrel(0x3a86ff, 0xe9eef2), 7.3, 0.6, { solid: 0.5 });
@@ -198,7 +204,7 @@ export function* build(ctx, index) {
   } else {
     put(surfboard(0xff6f61, 0xffffff), 12.1, 7.2, { y: -0.2, solid: 0.4 });
     put(surfboard(0x3a86ff, 0xffc93c), 13.0, 6.8, { y: -0.3, solid: 0.4 });
-    put(umbrella(), -3.6, 8.5, { solid: 0.5 });
+    parasol(-3.6, 8.5);
     put(towel(0xff8f5c), -6.1, 7.7);
     put(crate(7), 10.8, -4.4, { solid: 0.7 });
     put(crate(5, 0xc98d52), 10.9, -4.5, { y: 0.87 });
@@ -206,7 +212,13 @@ export function* build(ctx, index) {
     put(barrel(0x3a86ff, 0xe9eef2), 9.9, -3.7, { solid: 0.5 });
     put(lamp(13, 0x7a4d28, 0xffb347, 2), -14.6, 1.0, { solid: 0.3 });
     put(lamp(13, 0x7a4d28, 0xffb347, 2), 2.7, -0.4, { solid: 0.3 });
-    put(castle(), -8.6, 8.6, { solid: 0.8 });
+    toy(isl, ctx, castle(), -8.6, 8.6, {
+      solid: 0.8, label: 'Sandcastle',
+      poke: ([x, y, z]) => {
+        ctx.audio.fanfare();
+        ctx.burst(isl, x, y - 0.6, z, 22, [0xf2cd85, 0xeac278, 0xff5d5d, 0xffffff], { speed: 2.4, up: 5, size: 0.13, life: 1, g: 10, spread: 0.9 });
+      },
+    });
   }
   put(rock(3, 5, [0xb9b0a0, 0xa89f90, 0xc7bfb0], 0x74d04f), px + 4, pz - 2.5, { solid: 0.7 });
   put(rock(8, 4, [0xb9b0a0, 0xa89f90], 0x74d04f), px - 4, pz - 2.1, { solid: 0.6 });

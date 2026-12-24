@@ -274,6 +274,13 @@ export class Island {
   put(vox, x, z, { y = 0, s = 0.125, rot = 0, abs = false, solid = 0, jitter = 0.05, ao = true } = {}) {
     const v = rot ? vox.rot(rot) : vox;
     const g = abs ? 0 : this.floor(x, z, solid);
+    if (!abs) {
+      // a hair out of line, each in its own way: where two props overlap, no two faces share a plane
+      const n = this.props.length;
+      x += (hash(n, 1, 91) - 0.5) * 0.024;
+      z += (hash(n, 2, 91) - 0.5) * 0.024;
+      y -= hash(n, 3, 91) * 0.018;
+    }
     this.props.push({ v, x, y: g + y, z, s, abs });
     this.bake(v, x, z, { x, y: g + y, z, s, jitter, ao });
     if (solid) this.solids.push([x, z, solid]);

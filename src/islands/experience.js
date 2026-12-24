@@ -46,7 +46,7 @@ const WIDE = {
   exit: [-7.7, 23.6],
 };
 const TALL = {
-  title: [-7.3, -15.6],
+  title: [-5.9, -15.6],
   stops: [[-4.4, -8.6], [4.4, -2.6], [-3.6, 4.0], [4.2, 10.2]],
   pins: [],
   lakes: [[0, 1.0, 9.4, 14]],
@@ -99,6 +99,8 @@ export function* build(ctx, index) {
       const back = P ? -17.1 : -22.4;
       if (z < back + noise(x * 0.3, 5) * 1.3) return 1 + (noise(x * 0.35, 2) > 0.55 ? 1 : 0);
       if (P || lake(x, z) < 1.25) return 0;
+      // the text boards lie on level ground
+      if (L.pins.some((q) => x > q.x - 1 && x < q.x + q.w + 1 && z > q.z - 1 && z < q.z + q.d + 1.4)) return 0;
       // hills along both sides, highest where the valley is narrow
       const q = rim(x, z) + noise(x * 0.3, z * 0.22, 9) * 0.3;
       return q > 1.16 ? 3 : q > 1.09 ? 2 : q > 1.01 ? 1 : 0;

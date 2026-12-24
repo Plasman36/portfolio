@@ -1,16 +1,57 @@
 import { Vox, glow } from '../voxel/vox.js';
 import { measure } from '../voxel/font.js';
 import { label } from '../world/title.js';
-import { hash } from '../core/utils.js';
+import { Spring, clamp, hash } from '../core/utils.js';
 
-/** Try n random spots and call fn(x, z, i, random) on the ones that pass. Text boards stay clear. */
+/**
+ * Try n random spots and call fn(x, z, i, random) on the ones that pass. Text boards stay clear,
+ * nothing hangs over a step in the ground, and no two land on top of each other.
+ */
 export function scatter(isl, n, w, d, ok, fn) {
   const R = isl.R;
+  const done = [];
   for (let i = 0; i < n; i++) {
     const x = (R() - 0.5) * w;
     const z = (R() - 0.5) * d;
-    if (!isl.taken(x, z, 0.8) && ok(x, z)) fn(x, z, i, R());
+    if (isl.taken(x, z, 0.8) || !ok(x, z)) continue;
+    const r = R();
+    const h = isl.heightAt(x, z);
+    if ([-0.4, 0.4].some((a) => isl.heightAt(x + a, z + 0.4) !== h || isl.heightAt(x + a, z - 0.4) !== h)) continue;
+    if (done.some(([a, b]) => Math.hypot(x - a, z - b) < 0.85)) continue;
+    done.push([x, z]);
+    fn(x, z, i, r);
   }
+}
+
+/**
+ * A prop that answers the pointer: it gives like rubber when touched, and more when clicked.
+ * `enter` and `poke` say what else happens; `poke` gets the point at the top of the prop.
+ */
+export function toy(isl, ctx, vox, x, z, { s = 0.125, y = 0, solid = 0, label: name = '', enter, poke } = {}) {
+  const m = isl.mesh(vox, { s });
+  isl.stand(m, x, z, { y, solid });
+  const lo = [1e9, 1e9, 1e9];
+  const hi = [-1e9, -1e9, -1e9];
+  vox.each((...p) => {
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a], p[a] * s);
+      hi[a] = Math.max(hi[a], (p[a] + 1) * s);
+    }
+  });
+  const g = m.position.y;
+  const q = new Spring(0, 240, 9);
+  isl.hot({
+    obj: m, free: true, quiet: !name, label: name,
+    box: [x + (lo[0] + hi[0]) / 2, g + lo[1], z + (lo[2] + hi[2]) / 2, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]],
+    onEnter: () => (q.kick(4), enter ? enter(m) : ctx.audio.knock(0.4)),
+    onClick: () => (q.kick(13), poke ? poke([x, g + hi[1], z], m) : ctx.audio.boing(0.4)),
+    tick: (dt) => {
+      if (q.still) return;
+      const k = clamp(q.step(dt), -0.9, 0.9);
+      m.scale.set(1 + k * 0.16, 1 - k * 0.22, 1 + k * 0.16);
+    },
+  });
+  return m;
 }
 
 /** Layered rock: [[thickness, colour, colour], ...], with a sprinkle of `fleck`. */

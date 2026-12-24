@@ -5,7 +5,7 @@ import { Lines } from '../core/batch.js';
 import { rock, crate, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { clamp, damp, hash, noise } from '../core/utils.js';
-import { beacon, hazard, pipe, scatter, sign, strata } from './common.js';
+import { beacon, hazard, pipe, scatter, sign, strata, toy } from './common.js';
 
 const W = [0xf4f7fc, 0xe9eef6];
 const INK = 0x2b3450;
@@ -76,7 +76,7 @@ export function* build(ctx, index) {
   const spots = P
     ? { dish: [8.6, -4.6], tank: [-8.8, 0.4], rocket: [8.4, -9.4], crate: [8.6, 1.4] }
     : { dish: [-9.8, -8.0], tank: [-14.4, -4.6], rocket: [14.6, -3.2], crate: [-0.6, -5.4] };
-  isl.put(tank(), ...spots.tank, { solid: 0.8 });
+  toy(isl, ctx, tank(), ...spots.tank, { solid: 0.8, label: 'Fuel tank', enter: () => ctx.audio.steam(0.4), poke: ([x, y, z]) => (ctx.audio.steam(1), ctx.burst(isl, x, y, z, 14, [0xffffff, 0xdfe8ff], { speed: 1, up: 4, size: 0.24, g: -1, life: 1 })) });
   isl.put(crate(7, 0xf0a04a, INK), ...spots.crate, { solid: 0.6 });
   isl.put(crate(5, 0xe9eef6, GREY), spots.crate[0] + 0.1, spots.crate[1], { y: 0.875 });
   const dish = isl.mesh(dishVox(), { s: 0.12, at: [0, 6, 0] });
@@ -93,7 +93,7 @@ export function* build(ctx, index) {
   yield;
   scatter(isl, 130, 33, P ? 29 : 20, free, (x, z, i, r) => {
     if (r < 0.42) isl.put(rock(i, 1.4 + r * 4, [0xb9c2da, 0xacb6d1, 0xc6cee2]), x, z);
-    else if (r < 0.56) isl.put(crystal(i), x, z);
+    else if (r < 0.56) toy(isl, ctx, crystal(i), x, z, { enter: () => ctx.audio.note([0, 4, 7, 11, 14][i % 5], 0.4, 'bell'), poke: ([a, y, b]) => (ctx.audio.note([12, 16, 19][i % 3], 0.5, 'bell'), ctx.burst(isl, a, y, b, 9, [0x66e3ff, 0xffffff], { speed: 1.6, up: 3.4, size: 0.1, g: 4 })) });
     else if (r < 0.62) isl.put(beacon(0x66e3ff, 3), x, z);
   });
   isl.nest = P ? [4.2, 11.8] : [-0.9, 3.4];

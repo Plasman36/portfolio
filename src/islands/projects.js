@@ -25,7 +25,7 @@ export function* build(ctx, index) {
   const isl = new Island(ctx, 'projects', index);
   const P = ctx.stage.portrait;
   const L = P
-    ? { rx: 11.4, rz: 15, title: [-7.4, -12.6], ring: [0.9, 3.1, 6, 6], k: 0.68, entry: [0, -14], exit: [0, 14.4], light: [8.2, -8.6], crane: [0, -40] }
+    ? { rx: 11.4, rz: 15, title: [-6.5, -12.6], ring: [0.9, 3.1, 6, 6], k: 0.68, entry: [0, -14], exit: [0, 14.4], light: [8.2, -8.6], crane: [0, -40] }
     : { rx: 17.2, rz: 10.2, title: [-14.4, -7.4], ring: [7.2, 1.7, 6.6, 4.9], k: 0.74, entry: [0.6, -9.8], exit: [-4.4, 9.8], light: [13.4, -6.7], crane: [4.9, -7.7] };
   const [cx, cz, ax, az] = L.ring;
   isl.def = {
@@ -97,9 +97,9 @@ export function* build(ctx, index) {
   }
   const props = P
     ? [[barrel(0xff7a45, 0xf4f7fb), 9.3, -10], [crate(6, 0xc98d52), 5.4, 12.2], [crate(5, 0xb9824a), 5.9, 13.2], [barrel(0x3aa7c4, 0xf4f7fb), 8.4, -11], [lamp(12, INK, 0xffd98a, 2), -8.8, -7.6], [lamp(12, INK, 0xffd98a, 2), 9.9, -2.6]]
-    : [[barrel(0xff7a45, 0xf4f7fb), 15.4, 9.2], [barrel(0x3aa7c4, 0xf4f7fb), 14.5, 9.7], [crate(7, 0xc98d52), 2.3, -8.6], [crate(5, 0xb9824a), 2.9, -7.6], [lamp(12, INK, 0xffd98a, 2), -5.4, -3.4], [lamp(12, INK, 0xffd98a, 2), -5.7, 8.3], [lamp(12, INK, 0xffd98a, 2), 9.2, -8.2]];
+    : [[barrel(0xff7a45, 0xf4f7fb), 15.4, 9.2], [barrel(0x3aa7c4, 0xf4f7fb), 14.5, 9.7], [crate(7, 0xc98d52), 2.3, -8.6], [crate(5, 0xb9824a), 2.9, -7.6], [lamp(12, INK, 0xffd98a, 2), 0.7, -5.4], [lamp(12, INK, 0xffd98a, 2), -5.7, 8.3], [lamp(12, INK, 0xffd98a, 2), 9.2, -8.2]];
   for (const [v, x, z] of props) isl.put(v, x, z, { solid: 0.45 });
-  (P ? [[-9.2, 11.8], [6.6, -13.2]] : [[-15.6, -4.2], [16.8, -3.4], [-16.6, 7]]).forEach(([x, z], i) => isl.put(palm(i + 5, 12), x, z, { s: 0.2, solid: 0.6 }));
+  (P ? [[-9.2, 11.8], [6.6, -13.2]] : [[-7.2, -8.9], [16.8, -3.4], [-16.6, 7]]).forEach(([x, z], i) => isl.put(palm(i + 5, 12), x, z, { s: 0.2, solid: 0.6 }));
   yield;
   const [tx, tz] = L.title;
   const clear = (x, z) =>

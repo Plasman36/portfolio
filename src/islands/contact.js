@@ -4,7 +4,7 @@ import { Vox, glow } from '../voxel/vox.js';
 import { crate, lamp, mix, pine, rock, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { Spring, clamp, damp, hash, noise } from '../core/utils.js';
-import { scatter, strata } from './common.js';
+import { scatter, strata, toy } from './common.js';
 
 const SNOW = [0xfafdff, 0xf0f7fd];
 const RED = 0xe8483f;
@@ -64,7 +64,7 @@ export function* build(ctx, index) {
   yield isl; // the ground and its place in the chain are known; the rest can wait
 
   const cap = () => SNOW[0];
-  title(isl, P ? ['Contact', 'me'] : ['Contact me'], { x: L.title[0], z: L.title[1], gap: 2.1, s: P ? 0.15 : 0.13, depth: 5, face: glow(RED, 2), side: 0xb02f2b, cap, capAll: 0.8, tilt: -0.24, tall: 1.22, delay: 0.1 });
+  title(isl, P ? ['Contact', 'me'] : ['Contact me'], { x: L.title[0], z: L.title[1], gap: 2.1, s: P ? 0.15 : 0.13, depth: 5, face: glow(RED, 2), side: 0xb02f2b, cap, capAll: P ? 0.3 : 0.8, tilt: -0.24, tall: 1.22, delay: 0.1 });
 
   cabin(isl, ctx, ...L.cabin);
   mailbox(isl, ctx, ...L.box);
@@ -76,7 +76,7 @@ export function* build(ctx, index) {
   lightTree(isl, ctx, ...(P ? [8.8, -7.6] : [14.8, -1.8]));
 
   const trees = P ? [[-9.4, -6.6, 12], [9.9, -4.2, 13], [9.8, 5.4, 10], [-10.2, 1.8, 13], [-3.4, 11.8, 11]] : [[15.2, -6.0, 15], [3.4, -8.6, 13], [-1.6, -8.8, 11], [-15.6, -2.2, 13], [-15.4, 3.6, 11], [-13.4, 8.2, 9], [7.4, 8.7, 9], [-1.6, 8.9, 10]];
-  trees.forEach(([x, z, h], i) => isl.put(pine(i + 3, { h, snow: true }), x, z, { s: 0.2, solid: 0.8 }));
+  trees.forEach(([x, z, h], i) => toy(isl, ctx, pine(i + 3, { h, snow: true }), x, z, { s: 0.2, solid: 0.8, enter: () => ctx.audio.rustle(0.4), poke: ([a, y, b]) => (ctx.audio.rustle(0.9), ctx.burst(isl, a, y * 0.75, b, 26, SNOW, { speed: 1.8, up: 1.6, size: 0.17, life: 1.1, g: 5, spread: 1.4 })) }));
   isl.put(lamp(14, INK, 0xffd98a, 2), P ? 5.2 : 7.4, P ? -1.4 : -0.6, { solid: 0.3 });
   isl.put(lamp(14, INK, 0xffd98a, 2), P ? -4.6 : -1.6, P ? -5.8 : -2.2, { solid: 0.3 });
   const clear = [[...L.cabin, 4.4], [...L.box, 1.9], [...L.sled, 2.4], [...L.board, 2], [...L.camp, 5]];

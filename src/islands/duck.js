@@ -4,7 +4,7 @@ import { Vox, glow, sway } from '../voxel/vox.js';
 import { barrel, bush, crate, flower, mix, rock, shade, tree, tuft } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { Spring, clamp, hash, noise } from '../core/utils.js';
-import { scatter, sign, strata } from './common.js';
+import { scatter, sign, strata, toy } from './common.js';
 
 const STONE = [0xb9bfcc, 0xadb4c2, 0xc4cad6];
 const DARK = 0x868ea1;
@@ -89,9 +89,10 @@ export function* build(ctx, index) {
   });
   const extra = P ? [[9, -3.4], [-9.6, 1.4], [9.4, 4.4]] : [[15.3, 1.4], [-15, 1.4], [-14.2, 6.0]];
   extra.forEach(([x, z], i) => isl.put(tree(i + 9, { leaf: [0x58b947, 0x4aa93f, 0x6bca55], h: 5 }), x, z, { s: 0.25, solid: 0.8 }));
-  isl.put(barrel(), P ? 8.6 : -13.2, P ? 1.4 : -5.6, { solid: 0.4 });
-  isl.put(barrel(0xb57b45), P ? 9.3 : -12.5, P ? 1.9 : -5.4, { solid: 0.4 });
-  isl.put(crate(6), P ? 8.8 : -14.2, P ? 2.7 : -5.2, { solid: 0.5 });
+  const chips = ([x, y, z]) => (ctx.audio.knock(0.9), ctx.burst(isl, x, y, z, 12, [0xb67a45, 0x9a6237, 0xe9c98f], { speed: 2.4, up: 4.4, size: 0.12 }));
+  toy(isl, ctx, barrel(), P ? 8.6 : -13.2, P ? 1.2 : -5.6, { solid: 0.4, poke: chips });
+  toy(isl, ctx, barrel(0xb57b45), P ? 9.4 : -12.5, P ? 1.9 : -5.4, { solid: 0.4, poke: chips });
+  toy(isl, ctx, crate(6), P ? 8.8 : -14.2, P ? 2.7 : -5.2, { solid: 0.5, poke: chips });
   isl.nest = P ? [3.4, 6.0] : [0.2, 2.4];
   yield* isl.raise();
 }

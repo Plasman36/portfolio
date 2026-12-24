@@ -4,7 +4,7 @@ import { Vox, glow } from '../voxel/vox.js';
 import { barrel, crate, rock, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
 import { damp, hash, noise } from '../core/utils.js';
-import { hazard, pipe, scatter, strata } from './common.js';
+import { hazard, pipe, scatter, strata, toy } from './common.js';
 
 const W = [0xf6f3f4, 0xebe7ea];
 const INK = 0x2a2338;
@@ -78,10 +78,10 @@ export function* build(ctx, index) {
   // ---- foundry clutter -------------------------------------------------------------------
   const F = P ? { stack: [8.6, -7.4], anvil: [-7.4, 9.4], ingots: [7.6, 9.6], gas: [8.6, 0.4], crate: [-6.8, -0.6] } : { stack: [8.6, -7.6], anvil: [-0.6, 3.2], ingots: [7.8, 2.6], gas: [1.2, -1.6], crate: [14.8, 1.4] };
   chimney(isl, ctx, ...F.stack);
-  isl.put(anvil(), ...F.anvil, { solid: 0.6 });
-  isl.put(ingots(), ...F.ingots, { solid: 0.7 });
-  isl.put(gas(0x3a86ff), ...F.gas, { solid: 0.4 });
-  isl.put(gas(RED), F.gas[0] + 0.75, F.gas[1] + 0.1, { solid: 0.4 });
+  const sparks = [0xfff1b8, 0xffc23a, 0xff7a2f];
+  toy(isl, ctx, anvil(), ...F.anvil, { solid: 0.6, label: 'Anvil', enter: () => ctx.audio.note(12, 0.35, 'anvil'), poke: ([x, y, z]) => (ctx.audio.clang(0.7), ctx.burst(isl, x, y, z, 20, sparks, { speed: 4.5, up: 5, size: 0.09, life: 0.7 })) });
+  toy(isl, ctx, ingots(), ...F.ingots, { solid: 0.7, label: 'Ingots', enter: () => ctx.audio.note(7, 0.35, 'anvil'), poke: ([x, y, z]) => (ctx.audio.coin(), ctx.burst(isl, x, y, z, 12, [0xffcf5a, 0xfff1b8], { speed: 2, up: 5, size: 0.11 })) });
+  [[0x3a86ff, 0, 0], [RED, 0.75, 0.1]].forEach(([c, a, b]) => toy(isl, ctx, gas(c), F.gas[0] + a, F.gas[1] + b, { solid: 0.4, label: 'Gas cylinder', enter: () => ctx.audio.steam(0.4), poke: ([x, y, z]) => (ctx.audio.steam(1), ctx.burst(isl, x, y, z, 14, [0xffffff, 0xe6eef7], { speed: 0.9, up: 4.4, size: 0.24, g: -1, life: 0.9 })) }));
   isl.put(crate(7, 0xb9824a), ...F.crate, { solid: 0.6 });
   isl.put(barrel(0x4a5a8a, 0xc6cee2), F.crate[0] + 0.2, F.crate[1] + 1.1, { solid: 0.4 });
   const free = (x, z) =>
@@ -298,7 +298,7 @@ function chimney(isl, ctx, x, z) {
   v.box(-3, 0, 5, 6, 6, 2, INK).box(-2, 0, 6, 4, 4, 1, glow(HOT, 13));
   isl.put(pipe(v, [[6, 14, 0], [13, 14, 0], [13, 0, 0]], 2, COPPER), x, z, { s: 0.14, solid: 1.2 });
   const y = (isl.heightAt(x, z) ?? 0) + 30 * 0.14;
-  const h = isl.hot({ obj: null, quiet: true, box: [x, 0, z, 2, y, 2], onEnter: () => ctx.audio.steam(0.4) });
+  const h = isl.hot({ obj: null, free: true, label: 'Furnace', box: [x, 0, z, 2, y, 2], onEnter: () => ctx.audio.steam(0.4), onClick: () => (ctx.audio.whoosh(1), ctx.audio.thud(0.6), ctx.burst(isl, x, y, z, 34, [0xff5a2b, 0xffc23a, 0xfff1b8, 0xff8a3a], { speed: 2.6, up: 9, size: 0.26, life: 1, g: 9, spread: 0.7 })) });
   h.tick = (dt) => {
     if (Math.random() > dt * (3.5 + h.heat * 16)) return;
     const p = isl.group.position;

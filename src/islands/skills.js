@@ -5,7 +5,7 @@ import { barrel, bush, crate, fence, flower, mix, shade, tree, tuft } from '../v
 import { title } from '../world/title.js';
 import { Spring, clamp, damp, ease, hash, noise } from '../core/utils.js';
 import { SKILLS } from '../content.js';
-import { scatter, strata } from './common.js';
+import { scatter, strata, toy } from './common.js';
 
 const RED = 0xd9483f;
 const WOOD = [0xb67a45, 0xa86d3b, 0xc08550];
@@ -17,7 +17,7 @@ export function* build(ctx, index) {
   const isl = new Island(ctx, 'skills', index);
   const P = ctx.stage.portrait;
   const L = P
-    ? { rx: 11.6, rz: 14.6, title: [-7.2, -11], cols: [-9.2, 0.7], lab: 0, z: [-3.6, 4.6], pitch: 1.3, mill: [7.4, -7.4], barn: [5.0, -13.2], entry: [0, -14], exit: [0, 14.4] }
+    ? { rx: 11.6, rz: 14.6, title: [-7.2, -11], cols: [-9.2, 0.7], lab: 0, z: [-3.6, 4.6], pitch: 1.3, mill: [8.7, -7.2], barn: [-5.2, -6.5], entry: [0, -14], exit: [0, 14.4] }
     : { rx: 16.9, rz: 10.4, title: [-13.8, -6.8], cols: [-14.7, 1.0], lab: 5.0, z: [-4.4, 2.75], pitch: 1.12, mill: [13.0, -6.7], barn: [6.8, -7.1], entry: [-0.2, -10], exit: [-0.6, 10.4] };
   isl.def = {
     id: 'skills',
@@ -50,7 +50,7 @@ export function* build(ctx, index) {
   isl.fill({ deep: 0x2f9fe0, shallow: 0x6fd3ee, light: 0xdaf8ff, foam: 0xffffff });
   yield isl; // the ground and its place in the chain are known; the rest can wait
 
-  title(isl, ['Skills'], { x: L.title[0], z: L.title[1], s: P ? 0.185 : 0.165, depth: 6, face: glow(0xffffff, 3), side: RED, tilt: -0.24, tall: 1.18, delay: 0.1 });
+  title(isl, ['Skills'], { x: L.title[0], z: L.title[1], s: P ? 0.172 : 0.165, depth: 6, face: glow(0xffffff, 3), side: RED, tilt: -0.24, tall: 1.18, delay: 0.1 });
 
   yield;
   // ---- crop rows ---------------------------------------------------------------------------
@@ -116,6 +116,7 @@ export function* build(ctx, index) {
 
   windmill(isl, ctx, ...L.mill);
   isl.put(barn(), ...L.barn, { s: 0.15, solid: 2 });
+  hen(isl, ctx, ...L.barn);
   scarecrow(isl, ctx, ...(P ? [-9.4, -5.6] : [15.6, 2.9]));
 
   const taken = (x, z) => SKILLS.some((g, a) => x > L.cols[a % 2] - 0.8 && x < L.cols[a % 2] + L.lab + 9.2 && z > L.z[a >> 1] - 1 && z < L.z[a >> 1] + (g.items.length + 0.6) * L.pitch + 0.5);
@@ -127,13 +128,16 @@ export function* build(ctx, index) {
     else if (r < 0.7) isl.put(flower(i, [0xff6f91, 0xffffff, 0xff9d3c][i % 3]), x, z);
     else if (r < 0.74) isl.put(bush(i, 3, undefined, 0xff5d5d), x, z);
   });
+  const rustle = () => ctx.audio.rustle(0.5);
+  const straw = ([x, y, z]) => (ctx.audio.rustle(0.9), ctx.burst(isl, x, y, z, 14, [0xf2cf63, 0xe6c04f, 0xf7da7a], { speed: 2.2, up: 4, size: 0.12, g: 7 }));
+  const swarm = ([x, y, z]) => (ctx.audio.buzz(0.8), ctx.burst(isl, x, y - 0.5, z, 16, [0xffc93c, 0x3a2a1c, 0xffd84a], { speed: 2.8, up: 2.6, size: 0.13, g: -1.2, life: 1.5 }));
+  const hives = (...at) => at.forEach(([x, z]) => toy(isl, ctx, hive(), x, z, { solid: 0.5, label: 'Beehive', enter: () => ctx.audio.buzz(0.4), poke: swarm }));
   if (!P) {
     tractor(isl, ctx, 3.2, 9.7);
-    isl.put(bale(), 15.6, 5.5, { solid: 0.7 });
+    toy(isl, ctx, bale(), 15.6, 5.5, { solid: 0.7, enter: rustle, poke: straw });
     isl.put(bale(), 16.3, 6.4, { solid: 0.7 });
     isl.put(bale(), 15.9, 6.0, { y: 0.95 });
-    isl.put(hive(), 15.4, -4.2, { solid: 0.5 });
-    isl.put(hive(), 15.6, -2.8, { solid: 0.5 });
+    hives([15.4, -4.2], [15.6, -2.8]);
     isl.put(fence(7, 9, WOOD, 7), -7.2, 9.5);
     isl.put(tree(4, { leaf: [0xffb03a, 0xf39a2c, 0xffc453], h: 5 }), 1.8, -8.2, { s: 0.25, solid: 0.8 });
     isl.put(tree(7, { leaf: [0xff8a3a, 0xf27a2c, 0xffa253], h: 6 }), -15.0, -7.6, { s: 0.25, solid: 0.8 });
@@ -143,8 +147,8 @@ export function* build(ctx, index) {
   } else {
     isl.put(tree(4, { leaf: [0xffb03a, 0xf39a2c, 0xffc453], h: 5 }), -9.2, -12.2, { s: 0.25, solid: 0.8 });
     isl.put(tree(7, { leaf: [0xff8a3a, 0xf27a2c, 0xffa253], h: 5 }), 9.6, 12.4, { s: 0.25, solid: 0.8 });
-    isl.put(bale(), -9.0, 12.2, { solid: 0.7 });
-    isl.put(hive(), 9.8, -3.4, { solid: 0.5 });
+    toy(isl, ctx, bale(), -9.0, 12.2, { solid: 0.7, enter: rustle, poke: straw });
+    hives([9.8, -3.4]);
   }
   isl.nest = P ? [8.6, -4.8] : [-0.6, 3.0];
   yield* isl.raise();
@@ -199,6 +203,37 @@ function barn() {
   for (let i = 0; i < 8; i++) v.set(-4 + i, i, 7, 0xffffff).set(3 - i, i, 7, 0xffffff);
   v.box(-11, 5, 7, 4, 4, 1, 0xffffff).box(-10, 6, 7, 2, 2, 1, glow(0xffe08a, 11)).box(7, 5, 7, 4, 4, 1, 0xffffff).box(8, 6, 7, 2, 2, 1, glow(0xffe08a, 11));
   return v.box(-14, 6, -1, 1, 5, 3, 0xffffff).box(-14, 7, 0, 1, 3, 1, 0x3a4562);
+}
+
+/** The hen that lives in the barn. She runs out for a look when the barn is noticed. */
+function hen(isl, ctx, bx, bz) {
+  const v = new Vox().box(-2, 2, -3, 4, 4, 6, [0xffffff, 0xf1ece2]).box(-1, 4, -5, 2, 3, 2, 0xffffff).box(-1, 6, 2, 2, 3, 3, 0xffffff).box(-1, 7, 5, 2, 1, 1, 0xff9d3c).box(0, 9, 3, 1, 1, 2, RED).set(-2, 7, 3, 0x2a2018).set(1, 7, 3, 0x2a2018);
+  v.box(-2, 0, 0, 1, 2, 1, 0xff9d3c).box(1, 0, 0, 1, 2, 1, 0xff9d3c);
+  const m = isl.mesh(v, { s: 0.085 });
+  const z0 = bz + 0.5; // inside, behind the door
+  isl.stand(m, bx, z0);
+  const g = m.position.y;
+  const far = 1.75;
+  let out = 0;
+  let stay = 0;
+  const call = () => {
+    if (stay <= 0) ctx.audio.chirp(0.5);
+    stay = 3.2;
+  };
+  isl.hot({ obj: null, free: true, label: 'Barn', box: [bx, g, bz + 0.2, 4, 3.4, 2.6], onEnter: call, onClick: () => (call(), ctx.audio.knock(0.8), ctx.burst(isl, bx, g + 0.4, bz + 1.4, 12, [0xf2cf63, 0xffffff, 0xe6c04f], { speed: 2.2, up: 3.6, size: 0.12, g: 6 })) });
+  isl.tick((dt, t) => {
+    stay -= dt;
+    const to = stay > 0 ? 1 : 0;
+    const was = out;
+    out = clamp(out + Math.sign(to - out) * Math.min(dt * 1.5, Math.abs(to - out)));
+    m.visible = out > 0;
+    if (!m.visible) return;
+    const go = out !== was;
+    m.position.set(bx + out * out * 0.5, g + (go ? Math.abs(Math.sin(out * 14)) * 0.16 : 0), z0 + out * far);
+    // she looks around, pecks, and turns to go back in
+    m.rotation.y = damp(m.rotation.y, to ? (go ? 0.3 : 0.5 + Math.sin(t * 1.7) * 0.6) : Math.PI, 9, dt);
+    m.rotation.x = to && !go ? Math.max(0, Math.sin(t * 5.2)) * 0.5 : 0;
+  });
 }
 
 function windmill(isl, ctx, x, z) {
