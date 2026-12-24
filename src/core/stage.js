@@ -48,6 +48,7 @@ export class Stage {
     this.upv = new Vector3().crossVectors(this.right, this.dir).normalize();
     this.focus = new Vector3();
     this.shake = 0;
+    this.zoom = 1; // only while the page opens
 
     /** What to draw. Batches come first to last: nearest things first. */
     this.batches = [];
@@ -129,8 +130,8 @@ export class Stage {
     // world to screen
     const d = this.frame;
     const { right: r, upv: u, dir } = this;
-    const kx = (2 * this.ppu) / this.width;
-    const ky = (2 * this.ppu) / this.height;
+    const kx = (2 * this.ppu * this.zoom) / this.width;
+    const ky = (2 * this.ppu * this.zoom) / this.height;
     const kz = 2 / (FAR_VIEW - NEAR_VIEW);
     const ax = ['x', 'y', 'z'];
     for (let i = 0; i < 3; i++) {
@@ -160,7 +161,7 @@ export class Stage {
     const dx = p.x - this.focus.x;
     const dy = p.y - this.focus.y;
     const dz = p.z - this.focus.z;
-    const k = this.ppu;
+    const k = this.ppu * this.zoom;
     out.x = this.width / 2 + (dx * this.right.x + dy * this.right.y + dz * this.right.z) * k;
     out.y = this.height / 2 - (dx * this.upv.x + dy * this.upv.y + dz * this.upv.z) * k;
     return out;
@@ -168,7 +169,7 @@ export class Stage {
 
   /** CSS pixels to the origin of a view ray (its direction is always `dir`). */
   rayAt(sx, sy, out) {
-    const k = this.ppu;
+    const k = this.ppu * this.zoom;
     return out
       .copy(this.focus)
       .addScaledVector(this.right, (sx - this.width / 2) / k)

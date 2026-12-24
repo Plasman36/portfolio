@@ -7,7 +7,7 @@ import { Audio } from './core/audio.js';
 import { Pointer } from './core/pointer.js';
 import { Group } from './core/three.js';
 import { Batch, cube } from './core/batch.js';
-import { Spring, clamp, damp, lerp } from './core/utils.js';
+import { Spring, clamp, damp, ease, lerp } from './core/utils.js';
 import { World } from './world/world.js';
 import { Particles } from './world/particles.js';
 import { Creatures } from './world/creatures.js';
@@ -189,7 +189,11 @@ async function boot() {
   ctx.onLand = (isl, c) => {
     if (ctx.reduced) return;
     const p = isl.group.position;
-    stage.shake = Math.min(1, stage.shake + 0.1);
+    // the very first island arrives with force: the view shakes and rubble flies
+    if (isl.grand) {
+      stage.shake = Math.min(1, stage.shake + 0.2);
+      particles.burst(p.x + c.cx, 0.4, p.z + c.cz + 1.5, 5, [0xffffff, 0xe6cb98, 0xa9784f], { speed: 4.5, up: 9, size: 0.3, life: 1.1, g: 20, spread: 3 });
+    }
     audio.thud(0.5, clamp((c.cx * stage.ppu) / stage.width, -0.7, 0.7));
     for (let i = 0; i < 3; i++)
       particles.burst(p.x + c.cx + (Math.random() - 0.5) * 4.6, 0.2, p.z + c.cz + 2.4, 1, 0xffffff, { speed: 1.2, up: 1.6, size: 0.34, g: 3 });
@@ -203,8 +207,17 @@ async function boot() {
   let slow = 0;
   let count = 0;
 
+  // and the view starts close by, then draws back to take it all in
+  let intro = ctx.reduced ? 1 : 0;
+  islands[from].grand = !ctx.reduced;
+
   function step(dt, ms, wall = dt) {
     time += dt;
+    if (intro < 1) {
+      intro = Math.min(1, intro + wall / 2.7);
+      stage.zoom = 1 + (wide ? 0.6 : 0.3) * (1 - ease.inOutCubic(intro));
+      if (intro < 0.6) stage.shake = Math.max(stage.shake, 0.22);
+    }
     ctx.wall = wall;
     stage.time = time;
     scroll.update(ms, wall);

@@ -560,7 +560,11 @@ export class Board {
   }
   update(dt, isl) {
     const { x, z, w, d } = this;
-    this.on = isl.ready(x, z) && isl.ready(x + w, z) && isl.ready(x, z + d) && isl.ready(x + w, z + d);
+    if (!this.on) {
+      // every piece of ground under it has to be in place
+      for (let a = 0; a <= w; a += Math.min(w, 1.5)) for (let b = 0; b <= d; b += Math.min(d, 1.5)) if (!isl.ready(x + a, z + b)) return;
+      this.on = isl.ready(x + w, z + d);
+    }
     this.group.visible = this.on && this.painted;
     if (!this.group.visible || this.k === 1) return;
     this.t += dt;
