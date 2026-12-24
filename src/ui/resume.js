@@ -28,6 +28,7 @@ export function resumeHTML({ h = 1 } = {}) {
     <section>${H(2, 'Experience')}
       ${entry('ascension', 'Drone Ammunition Lead')}
       ${entry('disc', 'DISC Alloys')}
+      ${by('experience').parts.filter((p) => !p.go).map((p) => `<article class="cv__item">${H(3, p.tab)}<p class="cv__meta">${esc(p.fact)}</p><p>${esc(p.body)}</p></article>`).join('')}
     </section>
     <section>${H(2, 'Projects')}
       ${entry('hand', '22-DOF robotic hand')}

@@ -90,6 +90,7 @@ export class Pointer {
       if (!isl.near || !isl.ready()) continue;
       const p = isl.group.position;
       for (const h of isl.hots) {
+        if (isl.state !== 'up' && !isl.ready(h.box[0], h.box[2])) continue;
         const t = slab(_o.x - p.x, _o.y, _o.z - p.z, d, h.min, h.max);
         if (t < bt) {
           bt = t;

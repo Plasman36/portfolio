@@ -24,13 +24,13 @@ export function* build(ctx, index) {
     focus: P ? [0, 0] : [0, 0.7],
     entry: L.entry,
     exit: L.exit,
-    pins: {},
+    pins: P ? {} : Object.fromEntries(SKILLS.map((g, a) => [`g${a}`, { x: L.cols[a % 2] + 0.35, y: 0.17, z: L.z[a >> 1] - L.pitch / 2, w: L.lab - 0.65, d: (g.items.length + 1) * L.pitch, row: L.pitch, fs: 0.475, bare: true }])),
     mood: { top: '#6cc7ff', bot: '#fff0b0', sun: '#ffedc0', sunI: 2.8, sky: '#e8f5ff', ground: '#ffe09a', hemiI: 1.5 },
     step: (s) => new Vox().box(-3, -1, -3, 6, 1, 6, [0xb5d957, 0xa8ce4c]).box(-3, -2, -3, 6, 1, 6, 0x9c6636).box(-2, -3, -2, 4, 1, 4, 0x85532c).set(s - 1, 0, 1, sway(0xffc93c, 2)).set(1, 0, -1, sway(0x7cc443, 1)),
   };
   const rim = (x, z) => blob(x, z, 0, 0, L.rx, L.rz, 0.13, 91, 3.6);
   const path = P ? [[0, -15], [-0.2, -5.6], [0, 15]] : [[-0.2, -11], [-0.6, -4], [-0.6, 11]];
-  const pond = (x, z) => (P ? 9 : Math.hypot((x - 9.0) / 2.1, (z - 8.4) / 1.35) + (noise(x, z, 2) - 0.5) * 0.3);
+  const pond = (x, z) => (P ? 9 : Math.hypot((x - 8.7) / 2.1, (z - 9.5) / 1.35) + (noise(x, z, 2) - 0.5) * 0.3);
   isl.land({
     x0: -18, x1: 18, z0: -16, z1: 16,
     mask: (x, z) => rim(x, z) < 1 || (!P && Math.hypot(x - 16.3, z - 6) < 1.4),
@@ -59,16 +59,10 @@ export function* build(ctx, index) {
   SKILLS.forEach((g, a) => {
     const x0 = L.cols[a % 2];
     const z0 = L.z[a >> 1];
-    if (!P) {
-      isl.put(new Vox().box(0, 0, -5, 60, 2, 10, (i, j, k) => (i === 0 || i === 59 || k === -5 || k === 4 ? shade(RED, -0.3) : 0xa8322f)), x0, z0, { s: 0.08, jitter: 0.03 });
-      isl.def.pins[`g${a}`] = { x: x0 + 0.35, y: 0.16, z: z0, at: 'l' };
-    }
+    if (!P) isl.put(new Vox().box(0, 0, -5, 60, 2, 10, (i, j, k) => (i === 0 || i === 59 || k === -5 || k === 4 ? shade(RED, -0.3) : 0xa8322f)), x0, z0, { s: 0.08, jitter: 0.03 });
     g.items.forEach((it, b) => {
       const z = z0 + (P ? b : b + 1.02) * L.pitch;
-      if (!P) {
-        isl.put(new Vox().box(0, 0, -5, Math.round((L.lab - 0.25) / 0.08), 1, 10, (i, j, k) => (i === 0 || k === -5 || k === 4 ? 0x46301c : (k + 5) % 4 === 3 ? 0x523420 : DARK)), x0, z, { s: 0.08, jitter: 0.03 });
-        isl.def.pins[`g${a}r${b}`] = { x: x0 + 0.35, y: 0.08, z, at: 'l' };
-      }
+      if (!P) isl.put(new Vox().box(0, 0, -5, Math.round((L.lab - 0.25) / 0.08), 1, 10, (i, j, k) => (i === 0 || k === -5 || k === 4 ? 0x46301c : (k + 5) % 4 === 3 ? 0x523420 : DARK)), x0, z, { s: 0.08, jitter: 0.03 });
       const xr = x0 + L.lab;
       const n = 10;
       const w = Math.round(n * STEP * 10);
@@ -97,13 +91,13 @@ export function* build(ctx, index) {
       });
       let last = -1;
       h.tick = (dt) => {
-        if (isl.state !== 'up' && bed.t < 0 && !ctx.reduced) return;
+        if (isl.state !== 'up' && bed.t < 0) return;
         const grew = bed.t;
         bed.t += dt;
         bed.wave += dt;
         if (grew > 1.8 && bed.wave > 1.6 && bed.done) return;
         for (let i = 0; i < bed.n; i++) {
-          const k = ctx.reduced ? 1 : clamp((bed.t - i * 0.07) / 0.45);
+          const k = clamp((bed.t - i * 0.07) / 0.45);
           const q = clamp((bed.wave - i * 0.05) / 0.4);
           const hop = bed.wave < 1.6 && q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0;
           const s = Math.max(0.001, ease.outBack(k, 2.2));
@@ -134,12 +128,12 @@ export function* build(ctx, index) {
     else if (r < 0.74) isl.put(bush(i, 3, undefined, 0xff5d5d), x, z);
   });
   if (!P) {
-    tractor(isl, ctx, 4.6, 9.4);
-    isl.put(bale(), 13.6, 5.9, { solid: 0.7 });
-    isl.put(bale(), 14.7, 6.4, { solid: 0.7 });
-    isl.put(bale(), 14.1, 6.1, { y: 0.95 });
-    isl.put(hive(), 11.9, 8.6, { solid: 0.5 });
-    isl.put(hive(), 13.0, 8.9, { solid: 0.5 });
+    tractor(isl, ctx, 3.2, 9.7);
+    isl.put(bale(), 15.6, 5.5, { solid: 0.7 });
+    isl.put(bale(), 16.3, 6.4, { solid: 0.7 });
+    isl.put(bale(), 15.9, 6.0, { y: 0.95 });
+    isl.put(hive(), 15.4, -4.2, { solid: 0.5 });
+    isl.put(hive(), 15.6, -2.8, { solid: 0.5 });
     isl.put(fence(7, 9, WOOD, 7), -7.4, 9.95);
     isl.put(tree(4, { leaf: [0xffb03a, 0xf39a2c, 0xffc453], h: 5 }), 1.8, -8.2, { s: 0.25, solid: 0.8 });
     isl.put(tree(7, { leaf: [0xff8a3a, 0xf27a2c, 0xffa253], h: 6 }), -15.0, -7.6, { s: 0.25, solid: 0.8 });
@@ -227,7 +221,7 @@ function windmill(isl, ctx, x, z) {
   let w = 0.7;
   const h = isl.hot({ obj: g, free: true, label: 'Windmill', box: [x, 0, z + 0.3, 3, 6, 2.4], onEnter: () => ctx.audio.whoosh(0.7), onClick: () => ((w = 16), ctx.audio.whoosh(1)) });
   h.tick = (dt) => {
-    w = damp(w, ctx.reduced ? 0 : h.on ? 4.5 : 0.7, 0.9, dt);
+    w = damp(w, h.on ? 4.5 : 0.7, 0.9, dt);
     g.rotation.z -= w * dt;
   };
 }
@@ -238,7 +232,7 @@ function scarecrow(isl, ctx, x, z) {
   const m = isl.mesh(v, { s: 0.12, at: [0.5, 0, 0.5] });
   isl.stand(m, x, z, { pop: 0.6, solid: 0.5 });
   const k = new Spring(0, 60, 2.4);
-  isl.hot({ obj: m, free: true, label: 'Scarecrow', box: [x, 0, z, 1.8, 2.3, 0.9], onEnter: () => (k.kick(6), ctx.audio.rustle(0.7)), onClick: () => (k.kick(14), ctx.audio.boing(0.5)), tick: (dt, t) => ((m.rotation.y = k.step(dt)), (m.rotation.z = ctx.reduced ? 0 : Math.sin(t * 1.4) * 0.05)) });
+  isl.hot({ obj: m, free: true, label: 'Scarecrow', box: [x, 0, z, 1.8, 2.3, 0.9], onEnter: () => (k.kick(6), ctx.audio.rustle(0.7)), onClick: () => (k.kick(14), ctx.audio.boing(0.5)), tick: (dt, t) => ((m.rotation.y = k.step(dt)), (m.rotation.z = Math.sin(t * 1.4) * 0.05)) });
 }
 
 function tractor(isl, ctx, x, z) {
@@ -252,10 +246,11 @@ function tractor(isl, ctx, x, z) {
     g.add(m);
     return { m, r };
   });
+  g.scale.setScalar(0.8);
   isl.stand(g, x, z, { ry: Math.PI / 2, pop: 0.6 });
   let d = 0;
   let v0 = 0;
-  const h = isl.hot({ obj: g, free: true, label: 'Tractor', box: [x, 0, z, 3.2, 2.1, 1.7], onEnter: () => ctx.audio.honk(0.6), onClick: () => ((v0 = 7), ctx.audio.honk(0.8)) });
+  const h = isl.hot({ obj: g, free: true, label: 'Tractor', box: [x, 0, z, 2.6, 1.7, 1.4], onEnter: () => ctx.audio.honk(0.6), onClick: () => ((v0 = 7), ctx.audio.honk(0.8)) });
   h.tick = (dt, t) => {
     // click to send it for a short drive; it rolls back on its own
     v0 += (-d * 4 - v0 * 2.4) * dt;
@@ -263,7 +258,7 @@ function tractor(isl, ctx, x, z) {
     g.position.x = x + d;
     g.position.y = h.on || Math.abs(v0) > 0.2 ? Math.abs(Math.sin(t * 34)) * 0.03 : 0;
     for (const w of ws) w.m.rotation.x += (v0 * dt) / (w.r * 0.115);
-    if ((h.on || Math.abs(v0) > 0.6) && !ctx.reduced && Math.random() < dt * 9) ctx.burst(isl, x + d + 0.75, 1.75, z - 0.3, 1, 0xf2efe6, { speed: 0.4, up: 1.4, size: 0.24, g: -0.5, life: 1.1 });
+    if ((h.on || Math.abs(v0) > 0.6) && Math.random() < dt * 9) ctx.burst(isl, x + d + 0.6, 1.4, z - 0.24, 1, 0xf2efe6, { speed: 0.4, up: 1.4, size: 0.24, g: -0.5, life: 1.1 });
   };
 }
 

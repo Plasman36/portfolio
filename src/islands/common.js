@@ -3,13 +3,13 @@ import { measure } from '../voxel/font.js';
 import { label } from '../world/title.js';
 import { hash } from '../core/utils.js';
 
-/** Try n random spots and call fn(x, z, i, random) on the ones that pass. */
+/** Try n random spots and call fn(x, z, i, random) on the ones that pass. Text boards stay clear. */
 export function scatter(isl, n, w, d, ok, fn) {
   const R = isl.R;
   for (let i = 0; i < n; i++) {
     const x = (R() - 0.5) * w;
     const z = (R() - 0.5) * d;
-    if (ok(x, z)) fn(x, z, i, R());
+    if (!isl.taken(x, z, 0.8) && ok(x, z)) fn(x, z, i, R());
   }
 }
 

@@ -4,7 +4,7 @@ import { Vox, glow } from '../voxel/vox.js';
 import { Lines } from '../core/batch.js';
 import { rock, crate, shade } from '../voxel/kit.js';
 import { title } from '../world/title.js';
-import { damp, hash, noise } from '../core/utils.js';
+import { clamp, damp, hash, noise } from '../core/utils.js';
 import { beacon, hazard, pipe, scatter, sign, strata } from './common.js';
 
 const W = [0xf4f7fc, 0xe9eef6];
@@ -24,7 +24,7 @@ export function* build(ctx, index) {
     focus: P ? [0, 0] : [0, 0.3],
     entry: L.entry,
     exit: L.exit,
-    pins: { panel: { x: 1.7, z: -1.3, w: 12.8 } },
+    pins: { panel: { x: 1.7, z: -1.2, w: 12.8, d: 7.8, fs: 0.48 } },
     mood: { top: '#1b2a63', bot: '#6f8fe0', sun: '#fff3e0', sunI: 2.7, sky: '#cfdcff', ground: '#8d8fd0', hemiI: 1.45, stars: 1, clouds: 0.35 },
     step: (s) => new Vox().box(-3, -1, -3, 6, 1, 6, [0xd5dbea, 0xc6cee2]).box(-3, -2, -3, 6, 1, 6, GREY).box(-2, -3, -2, 4, 1, 4, 0x4d5878).box(-1, 0, -1, 2, 1, 2, s ? glow(0x66e3ff, 12) : 0xd5dbea),
   };
@@ -157,7 +157,7 @@ function launchDrone(isl, ctx, x, z) {
   h.tick = (dt, t) => {
     apart = damp(apart, h.on ? 1 : 0, 7, dt);
     spin += dt * (14 + h.heat * 24);
-    g.position.y = y0 + 0.55 * h.heat + (ctx.reduced ? 0 : Math.sin(t * 1.7) * 0.09) + 0.3;
+    g.position.y = y0 + 0.55 * h.heat + Math.sin(t * 1.7) * 0.09 + 0.3;
     g.rotation.z = Math.sin(t * 1.1) * 0.025;
     for (const b of bits) {
       b.o.position.set(b.p.x + b.to[0] * apart, b.p.y + b.to[1] * apart, b.p.z + b.to[2] * apart);
@@ -173,7 +173,7 @@ function launchDrone(isl, ctx, x, z) {
       ctx.particles.add({ x: p.x + x - 0.75, y: g.position.y - 0.1, z: p.z + z + 3.4, vx: -4.6, vy: 1.6, vz: 15, size: 0.34, life: 1.1, g: 7, color: 0xffb52e });
       gun.position.z = 0.55;
     }
-    if (Math.floor(t * 3) % 2 && Math.random() < dt * 5 && !ctx.reduced) ctx.burst(isl, x + (Math.random() - 0.5) * 6, 0.55, z + (Math.random() - 0.5) * 5, 1, 0xdfe6f5, { speed: 1.6, up: 0.6, size: 0.12, g: 0.5 });
+    if (Math.floor(t * 3) % 2 && Math.random() < dt * 5) ctx.burst(isl, x + (Math.random() - 0.5) * 6, 0.55, z + (Math.random() - 0.5) * 5, 1, 0xdfe6f5, { speed: 1.6, up: 0.6, size: 0.12, g: 0.5 });
   };
 }
 
@@ -254,7 +254,6 @@ function indexer(isl, ctx, x, z) {
   let lastN = 0;
   h.tick = (dt) => {
     boost = Math.max(0, boost - dt);
-    if (ctx.reduced && !h.on) return;
     ph += dt * (2 + h.heat * 3 + boost * 4); // two a second = 120 a minute
     const f = ph % 1;
     const step = Math.floor(ph) + Math.min(1, f * 2.2);
@@ -343,6 +342,7 @@ function netStand(isl, ctx, x, z) {
   };
 }
 
+/** Click to launch: count down, light up, climb out of view, then come back and land. */
 function rocket(isl, ctx, x, z) {
   const v = new Vox();
   for (let j = 0; j < 26; j++) {
@@ -355,21 +355,88 @@ function rocket(isl, ctx, x, z) {
   isl.put(new Vox().box(-7, 0, -7, 14, 1, 14, hazard()).box(-6, 0, -6, 12, 1, 12, GREY), x, z, { solid: 1 });
   isl.stand(m, x, z, { y: 0.125, pop: 0.5 });
   const y0 = m.position.y;
-  let t = 9;
-  const h = isl.hot({ obj: m, free: true, label: 'Launch', box: [x, 0, z, 1.6, 3.7, 1.6], onEnter: () => ctx.audio.steam(0.6), onClick: () => t > 3.4 && ((t = 0), ctx.audio.whoosh(1), ctx.audio.fanfare()) });
-  h.tick = (dt) => {
-    t += dt;
-    if (t < 3.4) {
-      const k = t / 1.7;
-      const y = k < 1 ? k * k * 14 : (2 - k) ** 2 * 14;
-      m.position.y = y0 + Math.max(0, y);
-      if (y < 12) ctx.burst(isl, x, m.position.y + 0.1, z, 2, [0xffc93c, 0xff7a3d, 0xffffff], { speed: 0.9, up: -2, size: 0.3, g: 0 });
-      if (t + dt >= 3.4) ctx.audio.thud(0.6);
-    } else {
-      m.position.y = y0;
-      m.rotation.z = h.on ? Math.sin(t * 50) * 0.012 : 0;
-      if (h.on && Math.random() < dt * 24) ctx.burst(isl, x, 0.3, z + 0.4, 1, 0xffffff, { speed: 1.5, up: 0.8, size: 0.26, g: 0 });
+  // the exhaust hangs under the engine and only shows while it burns
+  const fv = new Vox();
+  for (let j = 0; j < 15; j++) fv.cyl('y', 0, 0, -1 - j, 1, 2.9 * (1 - j / 16) ** 0.7, (a, b, c) => (Math.hypot(a + 0.5, c + 0.5) < 1.5 - j * 0.09 ? glow(0xfff3c0, 15) : j < 7 ? glow(0xffc23a, 14) : glow(0xff7a2a, 12)));
+  const fire = isl.mesh(fv, { s: 0.125, shadow: false });
+  fire.visible = false;
+  m.add(fire);
+  // three lamps on the corner of the pad count down
+  const lamps = [0, 1, 2].map((i) => {
+    const at = { x: x - 0.55 + i * 0.55, z: z + 1.02 };
+    isl.put(new Vox().box(-1, 0, -1, 2, 2, 2, INK), at.x, at.z);
+    const o = isl.mesh(new Vox().box(-1, 0, -1, 2, 2, 2, glow(0xffc93c, 15)), { s: 0.13 });
+    isl.stand(o, at.x, at.z, { y: 0.2, pop: 0.6 });
+    return o;
+  });
+
+  const [GO, AWAY, BACK, DOWN] = [1.5, 5.2, 6.4, 9.2]; // ignition, out of view, back in view, landed
+  const TOP = 24;
+  let t = 99;
+  let count = 0;
+  const launch = () => {
+    if (t < DOWN) return;
+    t = 0;
+    count = 0;
+    ctx.hud?.label('');
+    ctx.audio.servo(0.6);
+  };
+  const smoke = (y, n, out, size) => {
+    const p = isl.group.position;
+    for (; n > 0; n--) {
+      if (n < 1 && Math.random() > n) break;
+      const a = Math.random() * 6.283;
+      const s = out * (0.5 + Math.random() * 0.5);
+      ctx.particles.add({ x: p.x + x + Math.cos(a) * 0.5, y, z: p.z + z + Math.sin(a) * 0.5, vx: Math.cos(a) * s, vy: 0.3 + Math.random() * 0.9, vz: Math.sin(a) * s, size: size * (0.6 + Math.random() * 0.8), grow: 1.3, life: 1.1 + Math.random() * 1.1, g: -0.4, drag: 1.7, spin: 0.7, color: [0xffffff, 0xe3e8f6, 0xc9d1e8][(Math.random() * 3) | 0] });
     }
+  };
+  const h = isl.hot({ obj: m, free: true, tip: true, label: 'Launch', box: [x, 0, z, 1.9, 3.7, 1.9], onEnter: () => ctx.audio.steam(0.6), onClick: launch });
+  h.tick = (dt, time) => {
+    const was = t;
+    t += dt;
+    lamps.forEach((o, i) => o.scale.setScalar(t < DOWN ? (t > i * 0.42 ? 1.15 : 0.3) : h.on && Math.floor(time * 5) % 3 === i ? 1 : 0.45));
+    if (t >= DOWN) {
+      if (was < DOWN) {
+        ctx.audio.thud(1);
+        ctx.audio.coin();
+        smoke(0.3, 26, 5, 0.42);
+        isl.ripple(x, z, 0.7);
+      }
+      const k = clamp((t - DOWN) / 0.5);
+      const sq = Math.sin(k * Math.PI * 2) * (1 - k) * 0.12; // legs give a little
+      m.scale.set(1 + sq, 1 - sq, 1 + sq);
+      m.position.y = y0;
+      fire.visible = false;
+      m.rotation.z = h.on ? Math.sin(t * 50) * 0.012 : 0;
+      if (h.on) smoke(0.25, dt * 14, 1.4, 0.2);
+      return;
+    }
+    if (count < 3 && t > count * 0.42) ctx.audio.note(count++ === 2 ? 19 : 12, 0.6, 'bell');
+    if (was < GO && t >= GO) {
+      ctx.audio.whoosh(1);
+      ctx.audio.fanfare();
+      ctx.audio.hiss({ f: 180, to: 700, q: 0.4, type: 'lowpass', a: 0.2, d: 3.4, v: 0.6 });
+      smoke(0.3, 34, 7, 0.5);
+      isl.ripple(x, z, 1.1);
+    }
+    if (was < BACK && t >= BACK) ctx.audio.hiss({ f: 700, to: 160, q: 0.4, type: 'lowpass', a: 0.5, d: 2.4, v: 0.45 });
+    const up = t - GO;
+    const down = clamp((t - BACK) / (DOWN - BACK));
+    const y = up < 0 ? 0 : t < AWAY ? Math.min(TOP, 0.55 * up * up + 0.32 * up ** 3) : t < BACK ? TOP : TOP * (1 - down) ** 2.6;
+    const shake = t < GO ? clamp(t / GO) * 0.02 : t < AWAY ? 0.035 * clamp(1 - up / 2) : 0;
+    m.visible = y < TOP - 0.1;
+    m.position.y = y0 + y;
+    m.rotation.z = Math.sin(t * 57) * shake + (t > BACK ? Math.sin(t * 2.6) * 0.05 * (1 - down) : 0);
+    // it crouches before it goes, and stretches as it leaves
+    const st = t < GO ? -0.07 * clamp((t - 0.7) / 0.8) : t < AWAY ? 0.08 * clamp(up * 2) : 0;
+    m.scale.set(1 - st * 0.6, 1 + st, 1 - st * 0.6);
+    const burn = t < GO ? clamp((t - 1.15) / 0.35) * 0.45 : t < AWAY ? 1.15 : t < BACK ? 0 : 0.55 + down * 0.3;
+    fire.visible = burn > 0.02;
+    fire.scale.set(0.8 + burn * 0.25, burn * (0.85 + Math.sin(t * 61) * 0.18 + Math.sin(t * 37) * 0.1), 0.8 + burn * 0.25);
+    fire.rotation.y = Math.floor(t * 18) * 1.57;
+    if (t > 0.7 && y < 3) smoke(0.25, dt * (t < GO ? 26 : 90), 3 + burn * 3, 0.42);
+    else if (y < TOP - 1 && y > 0) smoke(m.position.y - 0.7, dt * 46, 0.7, 0.36);
+    if (t > GO && y < 14 && !ctx.reduced && isl.near) ctx.stage.shake = Math.max(ctx.stage.shake, 0.5 * (1 - y / 14) * (t < AWAY ? 1 : 0.4));
   };
 }
 

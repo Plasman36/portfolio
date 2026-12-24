@@ -35,7 +35,7 @@ export function title(isl, lines, { x, z, s = 0.15, up = 2, depth = 5, face, sid
         box: [px, g.position.y, zz, l.w * s, 7 * up * s * tall, depth * s + 0.5],
         note: idx,
         onEnter: () => {
-          hop.kick(isl.ctx.reduced ? 0 : 7.5);
+          hop.kick(7.5);
           isl.ctx.audio?.note(SCALE[idx % SCALE.length], 0.5, 'mallet');
         },
         onClick: () => {

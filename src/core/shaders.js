@@ -127,7 +127,7 @@ void main() {
   if (tag > 4095 || set.x > 0.0) {
     float glow = float(tag >> 12) / 15.0;
     vec3 alb = pow(col, vec3(2.4)) * (1.0 + 0.12 * set.x);
-    float hi = 0.16 * uSky.w * set.x;
+    float hi = 0.07 * uSky.w * set.x;
     lit = display(mix(alb * mix(lit, vec3(1.35), glow), vec3(1.0), hi));
     dark = display(mix(alb * mix(dark, vec3(1.35), glow), vec3(1.0), hi));
   } else {
@@ -301,6 +301,29 @@ in vec2 vUv;
 uniform sampler2D uPic;
 out vec4 o;
 void main() { o = vec4(texture(uPic, vUv).rgb, 1.0); }`;
+
+// Writing on the ground: the same rectangle, with shadows falling on it. Colours come multiplied by alpha.
+export const MAT_VERT = `${HEAD}${SHADOW_AT}` + /* glsl */ `
+uniform mat4 uModel;
+uniform vec2 uSize;
+out vec2 vUv;
+out vec3 vSh;
+void main() {
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vUv = vec2(c.x, 1.0 - c.y);
+  vec4 w = uModel * vec4((c - 0.5) * uSize, 0.0, 1.0);
+  vSh = shadowAt(w.xyz, vec3(0.0, 1.0, 0.0));
+  gl_Position = uView * w;
+}`;
+export const MAT_FRAG = `${HEAD}__${SHADOW_IN}` + /* glsl */ `
+in vec2 vUv;
+in vec3 vSh;
+uniform sampler2D uPic;
+out vec4 o;
+void main() {
+  vec4 c = texture(uPic, vUv);
+  o = vec4(c.rgb * mix(0.62, 1.0, sunlight(vSh)), c.a);
+}`;
 
 // ---- backdrop -------------------------------------------------------------------------------
 

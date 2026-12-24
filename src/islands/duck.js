@@ -26,7 +26,7 @@ export function* build(ctx, index) {
     focus: P ? [0, 0] : [0, 0.2],
     entry: L.entry,
     exit: L.exit,
-    pins: { panel: { x: 1.6, z: -0.7, w: 13 } },
+    pins: { panel: { x: 1.4, z: -1.2, w: 12.6, d: 6.6, fs: 0.48 } },
     mood: { top: '#5fb8ff', bot: '#fdf3c4', sun: '#fff0cc', sunI: 2.8, sky: '#e4f3ff', ground: '#d8e7a0', hemiI: 1.5 },
     step: (s) => new Vox().box(-3, -1, -3, 6, 1, 6, STONE).box(-3, -2, -3, 6, 1, 6, DARK).cut(-3, -2, -3, 1, 2, 1).cut(2, -2, 2, 1, 2, 1).box(-2, -3, -2, 4, 1, 4, 0x6d7488).set(s - 1, 0, 1, sway(0x5cc75f, 1)),
   };
@@ -87,7 +87,7 @@ export function* build(ctx, index) {
     else if (r < 0.63) isl.put(rock(i, 2.4, STONE, 0x86c94a), x, z);
     else if (r < 0.66) isl.put(hay(), x, z, { solid: 0.6 });
   });
-  const extra = P ? [[9, -3.4], [-9.6, 1.4], [9.4, 4.4]] : [[13.4, 6.0], [14.4, 1.2], [9.6, 7.2], [-15, 1.4], [-14.2, 6.0]];
+  const extra = P ? [[9, -3.4], [-9.6, 1.4], [9.4, 4.4]] : [[15.3, 1.4], [-15, 1.4], [-14.2, 6.0]];
   extra.forEach(([x, z], i) => isl.put(tree(i + 9, { leaf: [0x58b947, 0x4aa93f, 0x6bca55], h: 5 }), x, z, { s: 0.25, solid: 0.8 }));
   isl.put(barrel(), P ? 8.6 : -13.2, P ? 1.4 : -5.6, { solid: 0.4 });
   isl.put(barrel(0xb57b45), P ? 9.3 : -12.5, P ? 1.9 : -5.4, { solid: 0.4 });
@@ -199,7 +199,7 @@ function arena(isl, ctx, x, z) {
       if (da < -Math.PI) da += Math.PI * 2;
       d.a += da * (1 - Math.exp(-14 * dt));
       d.g.rotation.y = d.a;
-      if (k < 1 || ctx.reduced || d.hurt > 0) continue;
+      if (k < 1 || d.hurt > 0) continue;
       d.wait -= dt * rush * (d.ai ? 1.25 : 1);
       if (d.wait > 0) continue;
       if ((d.fire = (d.fire ?? 2) - 1) >= 0) {
@@ -262,7 +262,6 @@ function trainees(isl, ctx, x, z) {
   let t0 = 0;
   const h = isl.hot({ obj: orb, free: true, part: 1, label: 'Self-play training', box: [x, 0, z, 6.6, 2.2, 3.2], onEnter: () => ctx.audio.note(7, 0.5, 'bell'), onClick: () => ((t0 = 0), ctx.audio.fanfare()) });
   h.tick = (dt, t) => {
-    if (ctx.reduced) return;
     t0 += dt * (1 + h.heat);
     orb.rotation.y = t * 0.9;
     orb.position.y = 1.62 + Math.sin(t * 2) * 0.1;
@@ -297,7 +296,7 @@ function trophy(isl, ctx, x, z) {
       ctx.burst(isl, x, 2.4, z, 34, [RED, BLUE, 0xffc93c, 0xffffff, 0x5cc75f], { speed: 3.6, up: 7, size: 0.16, life: 1.5, g: 8 });
     },
   });
-  h.tick = (dt, t) => (m.rotation.y += dt * (ctx.reduced ? 0 : 0.6 + h.heat * 5));
+  h.tick = (dt, t) => (m.rotation.y += dt * (0.6 + h.heat * 5));
 }
 
 // ---- castle ----------------------------------------------------------------------------------
@@ -348,7 +347,7 @@ function flag(isl, ctx, x, z, y, c) {
     obj: g, free: true, quiet: true, box: [x + 0.6, y, z, 1.6, 1.7, 0.6], onEnter: () => (k.kick(9), ctx.audio.rustle(0.5)),
     tick: (dt, t) => {
       const a = 1 + Math.abs(k.step(dt)) * 2;
-      strips.forEach((s, i) => (s.position.z = ctx.reduced ? 0 : Math.sin(t * 5 - i * 0.7) * 0.02 * i * a));
+      strips.forEach((s, i) => (s.position.z = Math.sin(t * 5 - i * 0.7) * 0.02 * i * a));
     },
   });
 }

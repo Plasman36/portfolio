@@ -26,7 +26,7 @@ export function* build(ctx, index) {
     focus: P ? [0, 0] : [0, 0.2],
     entry: L.entry,
     exit: L.exit,
-    pins: { panel: { x: -13.8, z: 0.0, w: 13 } },
+    pins: { panel: { x: -13.8, z: -1.3, w: 12.8, d: 7.2, fs: 0.48 } },
     mood: { top: '#ff9a76', bot: '#ffe6b8', sun: '#fff0d8', sunI: 2.75, sky: '#ffeadd', ground: '#ffc9a0', hemiI: 1.5 },
     step: (s) => new Vox().box(-3, -1, -3, 6, 1, 6, (x, y, z) => (x === -3 || x === 2 || z === -3 || z === 2 ? GOLD[0] : [0x2f6fe4, 0x2a66d6][(x + z) & 1])).box(-3, -2, -3, 6, 1, 6, 0xefe3b4).box(-1 + s % 2, 0, -1, 2, 1, 2, s === 1 ? glow(0x63f2a2, 12) : CHIP),
   };
@@ -119,6 +119,8 @@ const POSES = [
   [0.75, 0.8, 0, 0, 0],
 ];
 
+const drumY = (i) => (i % 2 ? 8.3 : 5.1);
+
 function bigHand(isl, ctx, x, z, P) {
   const S = P ? 0.2 : 0.222;
   const g = new THREE.Group();
@@ -126,12 +128,14 @@ function bigHand(isl, ctx, x, z, P) {
   const arm = new Vox();
   arm.box(-10, 0, -8, 20, 2, 16, (a, b) => (b ? 0x59668a : INK)).box(-8, 2, -6, 16, 1, 12, 0x6d7896);
   arm.box(-6, 3, -4, 12, 9, 7, (a, b, c) => (b === 3 || b === 11 ? ORANGE : c === 2 && a > -5 && a < 4 && b > 5 && b < 10 ? CHIP : W[(a + b) & 1])).box(-4, 12, -2, 8, 2, 4, INK);
-  arm.box(-3, 7, 2, 1, 1, 1, glow(0x63f2a2, 14)).box(-1, 7, 2, 1, 1, 1, glow(0x63f2a2, 14)).box(1, 7, 2, 1, 1, 1, glow(0xffc93c, 14));
+  arm.box(-1, 7, 2, 1, 1, 1, glow(0x63f2a2, 14)).box(0, 5, 2, 1, 1, 1, glow(0xffc93c, 14));
   g.add(isl.mesh(arm, { s: S }));
   const drums = [];
   for (let i = 0; i < 5; i++) {
     const d = isl.mesh(new Vox().cyl('z', 0, 0, -1, 1, 1.6, INK).cyl('z', 0, 0, 0, 1, 1.6, (a, b) => (a === 0 ? 0xffffff : ORANGE)), { s: S });
-    d.position.set((i - 2) * 2.6 * S, 6 * S, 3.9 * S);
+    // two rows, far enough apart that they can turn without cutting into each other
+    d.position.set((i - 2) * 2.6 * S, drumY(i) * S, 4 * S);
+    d.scale.setScalar(0.9);
     g.add(d);
     drums.push(d);
   }
@@ -164,6 +168,7 @@ function bigHand(isl, ctx, x, z, P) {
       const j = new THREE.Group();
       j.position.y = k ? (f.len[k - 1] + 2) * S : 0;
       const m = isl.mesh(seg(f.w - (k === f.len.length - 1 ? 1 : 0), h), { s: S, at: [0, 0, 0.5] });
+      m.scale.x = 0.96 - k * 0.08; // a little slimmer each time, so curled segments never share a face
       j.add(m);
       at.add(j);
       at = j;
@@ -214,10 +219,10 @@ function bigHand(isl, ctx, x, z, P) {
     hold -= dt;
     wave = Math.max(0, wave - dt);
     if (hold < 0 && pose) pose = 0;
-    wrist.rotation.z = (ctx.reduced ? 0 : Math.sin(t * 0.9) * 0.04) + Math.sin(wave * 9) * 0.16 * clamp(wave);
+    wrist.rotation.z = Math.sin(t * 0.9) * 0.04 + Math.sin(wave * 9) * 0.16 * clamp(wave);
     wrist.rotation.y = damp(wrist.rotation.y, clamp(((ctx.pointer?.local(isl)?.x ?? x) - x) * 0.05, -0.4, 0.4), 4, dt);
     for (const f of fingers) {
-      const roll = ctx.reduced ? 0 : Math.max(0, Math.sin(t * 1.15 - f.i * 0.55)) ** 6 * 0.55;
+      const roll = Math.max(0, Math.sin(t * 1.15 - f.i * 0.55)) ** 6 * 0.55;
       f.k.to = Math.max(POSES[pose][f.i], f.poke, pose ? 0 : roll * 0.8) + 0.06;
       const k = f.k.step(dt);
       f.joints.forEach((j, q) => {
@@ -229,7 +234,7 @@ function bigHand(isl, ctx, x, z, P) {
     }
     g.updateWorldMatrix(true, true);
     for (const f of fingers) {
-      a.set(((f.i - 2) * 2.6 + 1.2) * S, 6.6 * S, 4.8 * S);
+      a.set(((f.i - 2) * 2.6 + 1.2) * S, (drumY(f.i) + 0.5) * S, 4.8 * S);
       f.mid.getWorldPosition(b);
       f.tip.getWorldPosition(c);
       g.worldToLocal(b);
@@ -262,7 +267,7 @@ function jointStand(isl, ctx, x, z) {
     k = damp(k, h.on ? 1 : 0, 8, dt);
     parts.forEach((p, i) => {
       p.m.position.x = p.x + p.to * (0.15 + k);
-      p.m.rotation.x = (ctx.reduced ? 0 : t * 0.6) * (i === 1 ? -1 : 1);
+      p.m.rotation.x = t * 0.6 * (i === 1 ? -1 : 1);
       if (i === 2) p.m.rotation.z = (1 - k) * Math.sin(t * 2.2) * 0.35;
     });
   };
@@ -281,7 +286,7 @@ function teensy(isl, ctx, x, z) {
   led.position.set(-1.62, 0.46, 0.24);
   m.add(led);
   const h = isl.hot({ obj: m, part: 2, label: 'Teensy 4.1', box: [x, 0, z, 6.4, 0.75, 1.9], lift: 0.35, grow: 0.03, onEnter: () => ctx.audio.zap(0.8), onClick: () => ctx.audio.zap(1) });
-  h.tick = (dt, t) => (led.visible = ctx.reduced || h.on ? true : t % 1 < 0.5);
+  h.tick = (dt, t) => (led.visible = h.on || t % 1 < 0.5);
 
 }
 
@@ -307,17 +312,16 @@ function headset(isl, ctx, x, z) {
   h.tick = (dt, t) => {
     const k = 0.35 + h.heat * 0.65;
     ghost.scale.setScalar(k * 1.35);
-    ghost.position.y = 2.5 + (ctx.reduced ? 0 : Math.sin(t * 2) * 0.08);
+    ghost.position.y = 2.5 + Math.sin(t * 2) * 0.08;
     ghost.rotation.y = Math.sin(t * 0.8) * 0.6;
     fs.forEach((f, i) => (f.scale.y = 0.5 - Math.max(0, Math.sin(t * 3 - i)) * 0.24 * h.heat));
-    const see = 0.55 + (ctx.reduced ? 0 : Math.sin(t * 23) * 0.06) + h.heat * 0.2;
+    const see = 0.55 + Math.sin(t * 23) * 0.06 + h.heat * 0.2;
     for (const q of ghost.children) q.alpha = see;
   };
 }
 
 /** Bright cells running along the gold traces. */
 function pulses(isl, ctx, traces) {
-  if (ctx.reduced) return;
   const all = traces.map((t, i) => {
     const m = cube(0xffffff);
     m.scale.set(0.5, 0.08, 0.5);

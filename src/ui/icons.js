@@ -10,8 +10,10 @@ import copy from '@phosphor-icons/core/assets/bold/copy-bold.svg?raw';
 import check from '@phosphor-icons/core/assets/bold/check-bold.svg?raw';
 import left from '@phosphor-icons/core/assets/bold/caret-left-bold.svg?raw';
 import right from '@phosphor-icons/core/assets/bold/caret-right-bold.svg?raw';
+import play from '@phosphor-icons/core/assets/bold/play-bold.svg?raw';
+import pause from '@phosphor-icons/core/assets/bold/pause-bold.svg?raw';
 
 const svg = (s) => s.replace('<svg ', '<svg aria-hidden="true" focusable="false" ');
 export const icon = Object.fromEntries(
-  Object.entries({ soundOn, soundOff, close, mail, github, file, print, copy, check, left, right }).map(([k, v]) => [k, svg(v)])
+  Object.entries({ soundOn, soundOff, close, mail, github, file, print, copy, check, left, right, play, pause }).map(([k, v]) => [k, svg(v)])
 );

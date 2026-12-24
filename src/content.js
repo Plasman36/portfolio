@@ -66,6 +66,7 @@ export const SKILLS = [
     items: [
       { name: 'FDM printing', level: 9 },
       { name: 'Shop tools', level: 8 },
+      { name: 'Waterjetting', level: 6 },
       { name: 'Basic CNC', level: 5 },
     ],
   },
@@ -74,7 +75,8 @@ export const SKILLS = [
 /**
  * One entry per island, in scroll order.
  *  title  the 3D sign (each string is a line)
- *  parts  the tabs in the text panel; each one is linked to a model on the island
+ *  parts  the tabs in the text panel (on Experience: the cards, each with a `fact`); each one is
+ *         linked to a model on the island
  */
 export const ISLANDS = [
   {
@@ -82,7 +84,7 @@ export const ISLANDS = [
     nav: 'Home',
     creature: 'Crab',
     heading: 'About me',
-    body: "I study Mechatronics Systems Engineering at Simon Fraser University. I design, build and program machines that move.",
+    body: 'I am a Mechatronics Systems Engineering student at Simon Fraser University. I design, build and program electromechanical systems.',
   },
   {
     id: 'ascension',
@@ -96,25 +98,25 @@ export const ISLANDS = [
         tab: 'Hopper',
         stat: '>60%',
         unit: 'lighter',
-        body: 'Six hopper designs for storing and feeding the ammunition of a gunner drone. The weight came down by over 60% and the payload stayed the same.',
+        body: 'Developed six hopper designs to store and feed the ammunition of a gunner drone, cutting weight by over 60% with the same payload.',
       },
       {
         tab: 'Indexer',
         stat: '120',
         unit: 'balls per minute',
-        body: 'I took ownership of the indexer in the final weeks before competition. It feeds consistently, and anti-jam software detects and clears feeding issues by itself.',
+        body: 'Took ownership of the indexer in the final weeks before competition. It feeds consistently, and anti-jam software detects and clears faults automatically.',
       },
       {
         tab: 'Netting',
         stat: '42 mm',
         unit: 'projectiles',
-        body: 'A tensioned net I designed and installed. It gives reliable protection from projectiles fired at over 80 km/h, from any angle.',
+        body: 'Designed and installed a tensioned net that protects the drone from projectiles fired at over 80 km/h, from any angle.',
       },
       {
         tab: 'Assembly',
         stat: '2 m',
         unit: 'square drone',
-        body: 'I oversaw mechanical and electrical integration of multiple subsystems, and helped take the whole drone apart and rebuild it on multiple occasions.',
+        body: 'Oversaw the mechanical and electrical integration of multiple subsystems, and supported repeated full teardowns and rebuilds of the drone.',
       },
     ],
   },
@@ -130,19 +132,19 @@ export const ISLANDS = [
         tab: 'Tendons',
         stat: '22',
         unit: 'degrees of freedom',
-        body: 'Tendon-driven fingers, built to replicate the way a human hand moves.',
+        body: 'Designed tendon-driven fingers that replicate the movement of a human hand.',
       },
       {
         tab: 'Joints',
-        body: 'Phalanges, joints and a compliant universal knuckle, rapidly prototyped with additive manufacturing in a variety of materials.',
+        body: 'Prototyped phalanges, joints and a compliant universal knuckle in a variety of materials using additive manufacturing.',
       },
       {
         tab: 'Firmware',
-        body: 'C++ firmware on a Teensy 4.1 microcontroller, tuned with hardware-in-the-loop testing and direct proportional control.',
+        body: 'Wrote C++ firmware for a Teensy 4.1 microcontroller, tuned through hardware-in-the-loop testing with direct proportional control.',
       },
       {
         tab: 'VR control',
-        body: 'Planned next: a VR control system for intuitive, real-time control of the hand.',
+        body: 'Next planned stage: a virtual reality system for intuitive, real-time control of the hand.',
       },
     ],
   },
@@ -151,20 +153,20 @@ export const ISLANDS = [
     nav: 'Duck Game AI',
     creature: 'Duck',
     title: ['Duck', 'Game AI'],
-    heading: 'An AI that learned by playing itself',
+    heading: 'Self-taught game AI',
     meta: 'Personal project, 2024 to 2025',
     parts: [
       {
         tab: 'Remake',
-        body: "I recreated Duck Game's core movement and shooting in Unity, closely replicating the original physics and gameplay systems.",
+        body: 'Recreated the core movement and shooting of Duck Game in Unity, closely matching the original physics and gameplay systems.',
       },
       {
         tab: 'Training',
-        body: 'An agent trained with reinforcement learning and self-play. It learned movement, combat and decision-making on its own.',
+        body: 'Trained an agent through reinforcement learning and self-play. It learned movement, combat and decision-making on its own.',
       },
       {
         tab: 'Result',
-        body: 'The final agent competes with, and beats, players who had played the game nearly every day for four years.',
+        body: 'The final agent competes with, and beats, players who had played the game almost every day for four years.',
       },
     ],
   },
@@ -174,12 +176,12 @@ export const ISLANDS = [
     creature: 'Ember',
     title: ['DISC Alloys'],
     heading: 'Hardware for a UBC startup',
-    meta: 'Part-time',
+    meta: 'Part-time position',
     parts: [
-      { tab: 'Cooling', body: 'Cooling systems for their 5-axis printer.' },
-      { tab: 'Table', body: 'A load-bearing table, cut by waterjet, that holds multiple air compressors.' },
-      { tab: 'Jig', body: 'A jig that holds itself together at high temperatures and is easy to use in welding gloves.' },
-      { tab: 'Tester', body: 'A 3-point tensile tester. Currently in the works.' },
+      { tab: 'Cooling', body: "Worked on the cooling systems of the company's 5-axis printer." },
+      { tab: 'Table', body: 'Built a load-bearing table from waterjet-cut parts to hold multiple air compressors.' },
+      { tab: 'Jig', body: 'Made a jig that holds together at high temperatures and is easy to operate in welding gloves.' },
+      { tab: 'Tester', body: 'Working on a 3-point tensile tester, currently in development.' },
     ],
   },
   {
@@ -197,11 +199,25 @@ export const ISLANDS = [
     title: ['Experience'],
     heading: 'Experience',
     parts: [
-      { tab: 'Rexall', body: 'Details coming soon.' },
-      { tab: 'Taekwondo', body: 'Details coming soon.' },
+      {
+        tab: 'Rexall',
+        fact: '90 hours in retail',
+        body: 'Completed 90 hours of retail floor work, including stocking shelves and facing products.',
+      },
+      {
+        tab: 'Taekwondo',
+        fact: 'Silver and bronze in poomsae',
+        body: 'Learned and taught World Taekwondo approved poomsae techniques. Won silver and bronze over two years of competing.',
+      },
+      {
+        tab: 'Treehouse Toys',
+        fact: 'Solo shifts of up to 6 hours',
+        body: 'Ran the shop without supervision, handling customer service, restocking, security and cleaning.',
+      },
       {
         tab: 'Design team',
-        body: 'Drone Ammunition Lead at SFU Ascension Robotics since 2025: hoppers, indexer, protective netting and integration.',
+        fact: 'SFU Ascension Robotics, since 2025',
+        body: 'Drone Ammunition Lead, responsible for the hopper, indexer, protective netting and system integration.',
         go: 'ascension',
       },
     ],
@@ -212,7 +228,7 @@ export const ISLANDS = [
     creature: 'Penguin',
     title: ['Contact me'],
     heading: 'Contact me',
-    body: 'Building something that moves? Say hello.',
+    body: 'Get in touch about projects and opportunities.',
     contact: true,
   },
 ];

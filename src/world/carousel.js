@@ -70,7 +70,7 @@ export class Carousel {
       const h = isl.hot({
         obj: g,
         box: [bx, g.position.y, bz, 1.6, 0.8, 1.4],
-        label: side < 0 ? 'Previous photo' : 'Next photo',
+        tip: true, label: side < 0 ? 'Previous photo' : 'Next photo',
         grow: 0.1,
         lift: 0.06,
         onClick: () => {
@@ -83,7 +83,7 @@ export class Carousel {
     this.hot = isl.hot({
       obj: this.group,
       box: [x, y0 + 0.4, z + 0.6, W + 0.6, 4.2, 1.6],
-      label: () => this.items[this.i].caption,
+      tip: true, label: () => this.items[this.i].caption,
       grow: 0.025,
       lift: 0.1,
       onClick: () => this.turn(1),

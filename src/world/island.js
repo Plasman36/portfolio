@@ -1,6 +1,6 @@
 import * as THREE from '../core/three.js';
 import { Shape, Vox } from '../voxel/vox.js';
-import { Batch, Part } from '../core/batch.js';
+import { Batch, Part, Picture } from '../core/batch.js';
 import { Liquid } from '../core/liquid.js';
 import { Spring, clamp, ease, hash, noise, rng } from '../core/utils.js';
 
@@ -55,6 +55,7 @@ export class Island {
     this.hots = [];
     this.ticks = [];
     this.solids = [];
+    this.boards = {};
     this.pops = [];
     this.state = 'down';
     this.t = 0;
@@ -74,6 +75,7 @@ export class Island {
   }
   survey() {
     const { x0, x1, z0, z1, mask, height = () => 0, water = () => false } = this.spec;
+    this.taken(0, 0); // text boards need level ground
     const H = (this.H = new Int8Array(N * N).fill(NONE)); // surface height of each cell
     const wet = (this.wet = new Uint8Array(N * N));
     const cells = (this.cells = []); // the cells that have ground
@@ -81,9 +83,11 @@ export class Island {
       for (let i = Math.floor(x0 / CELL); i < Math.ceil(x1 / CELL); i++) {
         const x = (i + 0.5) * CELL;
         const z = (k + 0.5) * CELL;
-        if (!mask(x, z)) continue;
+        const board = this.taken(x, z, 0.4);
+        if (!board && !mask(x, z)) continue;
         const q = at(i, k);
-        if (water(x, z)) {
+        if (board) H[q] = 0;
+        else if (water(x, z)) {
           wet[q] = 1;
           H[q] = -2;
         } else H[q] = Math.round(height(x, z));
@@ -152,6 +156,12 @@ export class Island {
       return d === 0 || (d === 1 && !wet[q] && hash(i, k, 9) < lip) ? top(x, z, h, !!wet[q]) : soil(x, j * CELL, z, d, i, j, k);
     };
     return { vox, color };
+  }
+
+  /** Is this spot under one of the island's text boards (or within m of one)? */
+  taken(x, z, m = 0) {
+    this.flat ??= Object.values(this.def.pins ?? {}).filter((p) => p.d && !this.ctx.stage.portrait);
+    return this.flat.some((p) => x > p.x - m && x < p.x + p.w + m && z > p.z - m && z < p.z + p.d + m);
   }
 
   /** Surface height at a local point, or null over empty air. */
@@ -268,8 +278,8 @@ export class Island {
    * Something the pointer can touch.
    *  obj    what springs when hovered
    *  box    [x, y, z, w, h, d]: base centre and size, in island space
-   *  label  tooltip text
-   *  part   index of the matching entry in this island's text panel
+   *  label  what it is; shown beside the pointer when `tip` is set
+   *  part   index of the matching entry in this island's text
    */
   hot(o) {
     const h = {
@@ -313,6 +323,7 @@ export class Island {
       const k = c.b * PER;
       c.obj.ground = { vox, color, s: CELL, jitter: 0.035, cells: [i, i + PER, k, k + PER] };
     }
+    if (!this.ctx.stage.portrait) for (const [k, p] of Object.entries(this.def.pins)) if (p.d) this.boards[k] = new Board(this, p);
     yield;
     this.batch = new Batch(this.ctx.stage, this.group);
     yield* this.batch.build();
@@ -341,7 +352,11 @@ export class Island {
     this.depth = depth;
     let i = 0;
     this.span = 0;
+    const { upv } = this.ctx.stage;
     for (const c of this.chunks.values()) {
+      // on a long island each stretch waits for the view to get there
+      c.wait = !instant && !!this.def.end;
+      c.low = -(c.cx * upv.x + c.cz * upv.z);
       const far = c.cx * 0.028 + c.cz * 0.05;
       c.delay = instant ? 0 : Math.max(0, 0.55 + far * 0.9 + hash(c.a, c.b, 77) * 0.5);
       c.dur = 0.85 + hash(c.b, c.a, 5) * 0.3;
@@ -351,7 +366,7 @@ export class Island {
       c.obj.visible = instant;
       c.obj.position.y = 0;
       c.obj.rotation.set(0, 0, 0);
-      this.span = Math.max(this.span, c.delay + c.dur);
+      this.span = Math.max(this.span, c.wait ? 1.6 : c.delay + c.dur);
     }
     if (instant) {
       this.state = 'up';
@@ -375,9 +390,16 @@ export class Island {
     if (this.state === 'down') return;
     const { ctx } = this;
     this.moving = false;
+    let down = 0;
     for (const c of this.chunks.values()) {
       if (!c.landed) {
         this.moving = true;
+        down++;
+        if (c.wait) {
+          if (c.low > this.low + 1.5) continue;
+          c.wait = false;
+          c.delay = this.t + Math.max(0, c.low - this.low + 8) * 0.05 + hash(c.a, c.b, 77) * 0.35;
+        }
         const k = (this.t - c.delay) / c.dur;
         if (k < 0) continue;
         c.obj.visible = true;
@@ -410,7 +432,8 @@ export class Island {
         if (c.obj.position.y) this.moving = true;
       }
     }
-    if (this.state === 'rising' && this.t > this.span + 0.1) this.state = 'up';
+    if (this.state === 'rising' && !down) this.state = 'up';
+    for (const k in this.boards) this.boards[k].update(dt, this);
 
     for (const p of this.pops) {
       if (p.done) continue;
@@ -447,9 +470,48 @@ export class Island {
     for (const f of this.ticks) f(dt, time, this);
   }
 
-  /** Is a chunk-ish area standing yet? */
-  ready() {
-    return this.state === 'up' || (this.state === 'rising' && this.t > this.span * 0.7);
+  /** Is it standing, or nearly? With a point: is the ground there standing yet? */
+  ready(x, z) {
+    if (this.state === 'up') return true;
+    if (this.state !== 'rising' || this.t < this.span * 0.7) return false;
+    return x === undefined || this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`)?.landed !== false;
+  }
+}
+
+const RIM = 0.17; // width of a board's white border
+const THICK = 0.2;
+const block = new Shape(new Vox().set(0, 0, 0, 0xffffff), { s: 1, at: [0.5, 0, 0.5], jitter: 0, ao: false });
+
+/**
+ * A board lying on the ground. Its text is a picture painted by the hud, so whatever walks
+ * over it stands on top of the words. With `bare` there is only the text.
+ */
+export class Board {
+  constructor(isl, { x, z, w, d, y = 0, bare }) {
+    Object.assign(this, { x, z, w, d, y, k: 0, t: 0, on: false, painted: false });
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    if (!bare) this.slab = [new Part(block), new Part(block)]; // two, crossed, for the stepped corners
+    this.slab?.forEach((p, i) => p.scale.set(w + RIM * (i ? 0 : 2), THICK, d + RIM * (i ? 2 : 0)));
+    this.top = y + (bare ? 0 : THICK); // height of the written side
+    this.picture = new Picture(w, d, 0x232c47);
+    this.picture.flat = true;
+    this.picture.rotation.x = -Math.PI / 2;
+    this.picture.position.y = this.top - y + 0.012;
+    this.group.add(...(this.slab ?? []), this.picture);
+    this.group.position.set(x + w / 2, y, z + d / 2);
+    isl.group.add(this.group);
+    // creatures walk over it
+    for (let a = x + 0.25; a < x + w; a += CELL) for (let b = z + 0.25; b < z + d; b += CELL) isl.deck(a, b, this.top);
+  }
+  update(dt, isl) {
+    const { x, z, w, d } = this;
+    this.on = isl.ready(x, z) && isl.ready(x + w, z) && isl.ready(x, z + d) && isl.ready(x + w, z + d);
+    this.group.visible = this.on && this.painted;
+    if (!this.group.visible || this.k === 1) return;
+    this.t += dt;
+    this.k = isl.ctx.reduced ? 1 : clamp(this.t / 0.5);
+    this.group.scale.setScalar(Math.max(0.001, ease.outBack(this.k, 1.4)));
   }
 }
 

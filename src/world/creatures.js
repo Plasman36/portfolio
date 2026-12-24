@@ -210,9 +210,10 @@ const MODELS = {
       g, hop: 0.28, stride: 0.75,
       pose(t, m, c) {
         const s = Math.sin(t * 15) * m;
-        g.children[0].rotation.z = s * 0.16;
-        l.rotation.z = -0.15 - m * 0.5 - c.air;
-        r.rotation.z = 0.15 + m * 0.5 + c.air;
+        const w = c.wave * (2.3 + Math.sin(t * 13) * 0.45); // both flippers up: come over here
+        g.children[0].rotation.z = s * 0.16 + c.wave * Math.sin(t * 6.5) * 0.1;
+        l.rotation.z = -0.15 - m * 0.5 - c.air - w;
+        r.rotation.z = 0.15 + m * 0.5 + c.air + w;
         a.position.y = Math.max(0, s) * 0.1;
         b.position.y = Math.max(0, -s) * 0.1;
       },
@@ -251,11 +252,14 @@ export class Creatures {
         i, kind, isl, g, m, name: names[i], creature: true, label: names[i],
         x: 0, z: 0, y: 0, base: 0, air: 0, vy: 0, a: 0.3, hopT: 0, hopD: 0, move: 0,
         squash: new Spring(0, 320, 14), awake: false, on: false, obj: null, seed: i * 1.7,
+        clock: 0, sit: 0, wave: 0, roast: 0, stick: roastingStick(),
       };
+      g.add(c.stick.g);
       c.onEnter = () => this.poke(c, 4.2);
       c.onClick = () => {
         this.poke(c, 7.5);
         SOUND[kind](ctx.audio);
+        if (c.seated) c.roast = Math.max(c.roast, EAT);
         if (!c.awake) this.wake(c);
         for (let k = 0; k < 6; k++) ctx.particles.burst(c.x, c.y + 1, c.z, 1, [0xffffff, 0xffc93c], { speed: 1.6, up: 4, size: 0.14 });
       };
@@ -269,6 +273,7 @@ export class Creatures {
       return { m, t: 9 };
     });
     this.pi = 0;
+    this.texts = []; // the text boards in view, as rectangles in world space
     this.batch = new Batch(ctx.stage, this.root);
   }
 
@@ -284,7 +289,7 @@ export class Creatures {
 
   poke(c, v) {
     if (c.air > 0.05) return;
-    c.vy = this.ctx.reduced ? 0 : v;
+    c.vy = v;
     c.squash.kick(-3);
   }
 
@@ -305,7 +310,7 @@ export class Creatures {
       if (!c.g.visible) continue;
       const t = ((c.x - o.x) * d.x + (c.y + 0.5 - o.y) * d.y + (c.z - o.z) * d.z);
       const dx = o.x + d.x * t - c.x;
-      const dy = o.y + d.y * t - (c.y + (c.m.fly ? 1.3 : 0.5));
+      const dy = o.y + d.y * t - (c.y + (c.m.fly && c.sit < 0.5 ? 1.3 : 0.5));
       const dz = o.z + d.z * t - c.z;
       if (dx * dx + dy * dy + dz * dz < 0.55 && (!best || t < best.t)) {
         c.t = t;
@@ -322,16 +327,29 @@ export class Creatures {
     const c0 = this.all[here];
     if (c0 && !c0.awake && c0.isl.ready() && c0.g.visible) {
       const l = p.local(c0.isl);
-      c0.wait = (c0.wait || 0) + dt * (l && Math.hypot(l.x, l.z) < 17 ? 1 : p.touch ? 0.6 : 0.12);
+      const [w, d] = c0.isl.def.box ?? [17, 12];
+      c0.wait = (c0.wait || 0) + dt * (l && Math.abs(l.x) < w && Math.abs(l.z) < d ? 1 : p.touch ? 0.6 : 0.12);
       if (c0.wait > 1.5) this.wake(c0);
     }
     // the local creature leads, everyone else keeps their place in line
     if (c0?.awake && this.line[0] !== c0) this.line = [c0, ...this.line.filter((c) => c !== c0)];
 
+    this.texts.length = 0;
+    for (const isl of world.islands) {
+      if (!isl.near) continue;
+      const o = isl.group.position;
+      for (const k in isl.boards) {
+        const b = isl.boards[k];
+        if (b.group.visible) this.texts.push([o.x + b.x - EDGE, o.z + b.z - EDGE, o.x + b.x + b.w + EDGE, o.z + b.z + b.d + EDGE + TALL]);
+      }
+    }
+
     const f = ctx.stage.focus;
     const lead = _t;
+    const text = this.texts.find((r) => inside(p.point.x, p.point.z, r));
     if (p.seen && !p.away) {
-      if (!p.overUi) lead.copy(p.point);
+      if (text) beside(text, p.point, this.line[0] ?? p.point, lead);
+      else if (!p.overUi) lead.copy(p.point);
       else if (Math.hypot(lead.x - f.x, lead.z - f.z) > 14) lead.set(f.x, 0, f.z + 4);
     } else if (c0) {
       const [x, z] = c0.isl.nest || [0, 0]; // (none until the island is built)
@@ -340,7 +358,14 @@ export class Creatures {
 
     let px = lead.x;
     let pz = lead.z;
-    this.line.forEach((c, j) => {
+    const camp = c0?.isl.camp && (this.camp || c0.isl.ready());
+    if (camp) this.gather(dt, c0);
+    else this.camp = null;
+    for (const c of this.all) {
+      if (!camp) c.seated = false;
+      c.sit = damp(c.sit, c.seated ? 1 : 0, 7, dt);
+    }
+    if (!camp) this.line.forEach((c, j) => {
       const gap = j === 0 ? 0.9 : 1.25;
       let dx = px - c.x;
       let dz = pz - c.z;
@@ -353,7 +378,7 @@ export class Creatures {
         dz = pz - c.z;
         d = 16;
       }
-      this.steer(c, dx, dz, d, gap, dt, j);
+      this.steer(c, px, pz, gap, dt, j);
       px = c.x;
       pz = c.z;
     });
@@ -381,12 +406,127 @@ export class Creatures {
     }
   }
 
-  steer(c, dx, dz, d, gap, dt, j) {
+  /**
+   * On the last island nobody follows the pointer. The penguin calls everyone over, met or not,
+   * and they sit down around the fire and toast marshmallows.
+   */
+  gather(dt, host) {
+    const { isl } = host;
+    const { x: fx, z: fz, seats } = isl.camp;
+    const { audio } = this.ctx;
+    const o = isl.group.position;
+    if (!this.camp) {
+      this.camp = { t: 0, hop: 0.5 };
+      const [ex, ez] = isl.def.entry;
+      let n = 0;
+      for (const c of this.all) {
+        if (c === host || c.awake) continue;
+        // those left behind come up the stepping stones too
+        this.wake(c, true);
+        c.x = o.x + ex + (n % 2 ? 0.7 : -0.7);
+        c.z = o.z + ez - 5 - n++ * 1.2;
+        c.hopT = 0;
+      }
+    }
+    const q = this.camp;
+    q.t += dt;
+    if (q.t > 0.5) this.wake(host, true);
+    const calling = q.t > 0.5 && q.t < CALL;
+    host.wave = damp(host.wave, calling ? 1 : 0, 11, dt);
+    if (calling) host.aim = -0.32; // towards the viewer
+    if (calling && q.t > q.hop) {
+      q.hop = q.t + 0.62;
+      this.poke(host, 5.4);
+      SOUND.penguin(audio);
+    }
+    this.all.forEach((c, i) => {
+      const seat = seats[i];
+      const x = o.x + seat[0];
+      const z = o.z + seat[1];
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (!c.seated && q.t > (c === host ? CALL : 1.3 + i * 0.16)) {
+        if (d > 34) {
+          c.x = x + ((c.x - x) / d) * 16;
+          c.z = z + ((c.z - z) / d) * 16;
+        }
+        this.steer(c, x, z, 0, dt, 9);
+        if (d < 0.3 && !(c.hopT > 0)) {
+          c.seated = true;
+          c.roast = -i * 0.7;
+          c.squash.kick(-3);
+          audio.tick(0.4);
+          audio.note(i * 2, 0.3, 'pluck');
+          this.ctx.onCollect?.(c.i, true);
+        }
+      } else if (c.seated) {
+        c.x = damp(c.x, x, 14, dt);
+        c.z = damp(c.z, z, 14, dt);
+        c.move = damp(c.move, 0, 10, dt);
+        c.arc = 0;
+        c.hopT = 0;
+        c.aim = Math.atan2(o.x + fx - x, o.z + fz - z);
+        c.a += turn(c.a, c.aim) * (1 - Math.exp(-9 * dt));
+      } else this.steer(c, c.x, c.z, 0, dt, 9);
+    });
+  }
+
+  /** A marshmallow goes from white to golden to brown, gets eaten, and another one takes its place. */
+  toast(c, dt, time) {
+    const { g, all } = c.stick;
+    g.visible = c.sit > 0.05;
+    if (!g.visible) return;
+    if (c.seated) c.roast += dt * (c.kind === 'ember' ? 1.7 : 1);
+    const t = c.roast;
+    const eat = clamp((t - EAT) / 0.5) * (1 - clamp((t - EAT - 1.1) / 0.4));
+    const gone = t > EAT + 0.55 && t < EAT + 1.7;
+    all.forEach((m, i) => {
+      m.visible = !gone && t > 0 && i === (t < 5.5 || t > EAT + 1.7 ? 0 : t < 10.5 ? 1 : 2);
+      m.scale.setScalar(ease.outBack(clamp(t > EAT + 1.7 ? (t - EAT - 1.7) / 0.4 : t / 0.4), 2));
+    });
+    if (gone && !c.ate) {
+      c.squash.kick(-2.6);
+      this.ctx.particles.burst(c.x, c.y + 0.75, c.z, 5, [0xffffff, 0xe9b567], { speed: 0.9, up: 2, size: 0.08 });
+      this.ctx.audio.tick(0.25);
+    }
+    c.ate = gone;
+    if (t > EAT + 2.2) c.roast = 0.5;
+    g.scale.setScalar(Math.max(0.001, c.sit));
+    g.rotation.x = 0.04 + Math.sin(time * 1.3 + c.seed) * 0.05 - eat * 1.15;
+    g.rotation.y = -0.1 + Math.sin(time * 0.9 + c.seed * 2) * 0.05;
+  }
+
+  /** The next point to head for so that the way to x, z does not lead over any text. */
+  around(c, x, z) {
+    for (const r of this.texts) {
+      if (!crosses(c.x, c.z, x, z, r)) continue;
+      if (inside(c.x, c.z, r)) return beside(r, c, c, _w);
+      let best = 1e9;
+      _w.set(x, 0, z);
+      for (const [a, b] of [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]) {
+        const d = Math.hypot(a - c.x, b - c.z);
+        if (d < 0.35 || crosses(c.x, c.z, a, b, r)) continue;
+        const cost = d + Math.hypot(x - a, z - b) + (crosses(a, b, x, z, r) ? 9 : 0);
+        if (cost < best) {
+          best = cost;
+          _w.set(a, 0, b);
+        }
+      }
+      return _w;
+    }
+    return _w.set(x, 0, z);
+  }
+
+  steer(c, x, z, gap, dt, j) {
     const m = c.m;
-    const far = d - gap;
+    const w = this.around(c, x, z);
+    const dx = w.x - c.x;
+    const dz = w.z - c.z;
+    const d = Math.hypot(dx, dz); // to the next turn
+    const more = Math.hypot(x - w.x, z - w.z); // and from there
+    const far = d + more - gap;
     const top = clamp(far * 3.4, 0, 19);
     if (m.fly) {
-      const k = far > 0 ? Math.min(top, far / dt) : 0;
+      const k = far > 0 ? Math.min(top, (more ? d : far) / dt) : 0;
       c.move = damp(c.move, clamp(k / 5), 7, dt);
       if (d > 0.01 && k > 0) {
         c.x += (dx / d) * k * dt;
@@ -403,7 +543,7 @@ export class Creatures {
       c.arc = Math.sin(t * Math.PI) * c.hopH;
       if (c.hopT <= 0) this.land(c, j);
     } else if (far > 0.25) {
-      const stride = Math.min((m.stride || 1.15) * clamp(0.75 + top / 9, 0.75, 2.6), far);
+      const stride = Math.min((m.stride || 1.15) * clamp(0.75 + top / 9, 0.75, 2.6), more ? d : far);
       c.hopD = clamp(0.24 - top * 0.004, 0.15, 0.26) * (m.stride > 1.5 ? 1.35 : 1);
       c.hopT = c.hopD;
       c.fx = c.x;
@@ -425,7 +565,7 @@ export class Creatures {
         }
       c.tx = tx;
       c.tz = tz;
-      c.hopH = (m.hop ?? 0.35) * clamp(stride / 1.2, 0.45, 1.3) * (this.ctx.reduced ? 0.25 : 1);
+      c.hopH = (m.hop ?? 0.35) * clamp(stride / 1.2, 0.45, 1.3);
       const face = Math.atan2(dx, dz) + (m.side ? Math.PI / 2 : 0);
       c.aim = face;
       c.move = 1;
@@ -468,7 +608,8 @@ export class Creatures {
     }
     const m = c.m;
     const arc = c.arc || 0;
-    const hover = m.fly ? m.fly + (this.ctx.reduced ? 0 : Math.sin(time * 2.6 + c.seed) * 0.12) : 0;
+    const hover = m.fly ? (m.fly + Math.sin(time * 2.6 + c.seed) * 0.12) * (1 - c.sit) : 0;
+    c.clock += dt * (m.fly ? 1 - c.sit * 0.93 : 1); // wings and rotors rest while sitting
     c.y = c.base + c.air + arc;
     const s = c.squash.step(dt) * 0.12;
     const born = clamp((time - c.born) / 0.4);
@@ -478,8 +619,62 @@ export class Creatures {
     c.g.rotation.y = c.a;
     const air = c.air;
     c.air = air + arc;
-    m.pose(this.ctx.reduced ? 0 : time + c.seed, c.move, c);
+    m.pose(c.clock + c.seed, c.move, c);
     c.air = air;
+    this.toast(c, dt, time);
   }
 }
 const _t = new THREE.Vector3();
+const _w = new THREE.Vector3();
+
+const EDGE = 0.6; // creatures keep this far from text
+const TALL = 1; // and further in front of it, where they would hide its lower lines
+const CALL = 3.6; // seconds the penguin spends calling everyone
+const EAT = 13; // seconds until a marshmallow is done
+
+const inside = (x, z, r) => x > r[0] + 0.02 && x < r[2] - 0.02 && z > r[1] + 0.02 && z < r[3] - 0.02;
+/** Does the straight line between two points lead across a rectangle? */
+function crosses(ax, az, bx, bz, r) {
+  let t0 = 0;
+  let t1 = 1;
+  for (const [a, d, lo, hi] of [[ax, bx - ax, r[0] + 0.03, r[2] - 0.03], [az, bz - az, r[1] + 0.03, r[3] - 0.03]]) {
+    if (Math.abs(d) < 1e-6) {
+      if (a <= lo || a >= hi) return false;
+      continue;
+    }
+    const p = (lo - a) / d;
+    const q = (hi - a) / d;
+    t0 = Math.max(t0, Math.min(p, q));
+    t1 = Math.min(t1, Math.max(p, q));
+  }
+  return t0 < t1;
+}
+/** The point on a rectangle's edge next to p, on the side where `from` is. */
+function beside(r, p, from, out) {
+  const s = [r[0] - from.x, from.x - r[2], r[1] - from.z, from.z - r[3]];
+  const k = s.indexOf(Math.max(...s));
+  const x = clamp(p.x, r[0], r[2]);
+  const z = clamp(p.z, r[1], r[3]);
+  return out.set(k === 0 ? r[0] : k === 1 ? r[2] : x, 0, k === 2 ? r[1] : k === 3 ? r[3] : z);
+}
+
+let rod;
+let mallows;
+/** A stick with a marshmallow in three states: white, golden and brown. */
+function roastingStick() {
+  rod ??= new Shape(new Vox().box(0, 0, 0, 1, 1, 17, (x, y, z) => (z % 5 === 3 ? 0x5a3820 : 0x7a4f2c)), { s: S, at: [0.5, 0.5, 0], jitter: 0.03 });
+  mallows ??= [[0xffffff, 0xf4f0ea], [0xf0c274, 0xe4b05c], [0x9a5f30, 0x84502a]].map((c) => new Shape(new Vox().box(-2, -2, 0, 4, 4, 4, c), { s: 0.075, jitter: 0.02 }));
+  const g = new THREE.Group();
+  const stick = new Part(rod);
+  stick.scale.set(0.55, 0.55, 1);
+  g.add(stick);
+  const all = mallows.map((m) => {
+    const p = new Part(m);
+    p.position.z = 1.6;
+    g.add(p);
+    return p;
+  });
+  g.position.set(0.3, 0.36, 0.3);
+  g.visible = false;
+  return { g, all };
+}

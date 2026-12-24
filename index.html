@@ -26,8 +26,8 @@
       (function () {
         var root = document.documentElement;
         var q = new URLSearchParams(location.search);
-        // motion: the system setting, unless the address says ?motion=
-        var m = q.get('motion');
+        // motion: the system setting, unless the visitor chose one here or the address says ?motion=
+        var m = q.get('motion') || localStorage.getItem('jc-motion');
         if (m ? m === 'reduce' : matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('is-reduced');
         // drawing quality, and how many pixels to draw for each CSS pixel
         var small = Math.min(screen.width, screen.height) < 700;
@@ -52,7 +52,10 @@
     <a class="skip btn btn--main pix" href="./resume.html">Read the text version</a>
     <header class="top" data-ui>
       <a class="btn pix plate" id="plate" href="#home">Joshua Cai</a>
-      <button class="btn btn--sq pix" id="sound" type="button" aria-label="Sound"></button>
+      <div class="top__set">
+        <button class="btn pix" id="motion" type="button" hidden></button>
+        <button class="btn btn--sq pix" id="sound" type="button" aria-label="Sound"></button>
+      </div>
     </header>
 
     <main id="isles"></main>

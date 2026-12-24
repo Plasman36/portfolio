@@ -26,7 +26,7 @@ export function* build(ctx, index) {
     focus: P ? [0, 0] : [0, 0.2],
     entry: L.entry,
     exit: L.exit,
-    pins: { panel: { x: -13.8, z: -1.1, w: 12.4 } },
+    pins: { panel: { x: -13.8, z: -2.5, w: 12.2, d: 6.1, fs: 0.48 } },
     mood: { top: '#7a2a54', bot: '#ffa45e', sun: '#ffe2bd', sunI: 2.6, sky: '#ffd9cf', ground: '#ff9a62', hemiI: 1.6, clouds: 0.8 },
     step: (s) => new Vox().box(-3, -1, -3, 6, 1, 6, [0x6a5d78, 0x5f536d]).box(-3, -2, -3, 6, 1, 6, 0x4b4058).cut(-3, -2, -3, 1, 2, 1).cut(2, -2, 2, 1, 2, 1).set(-1 + s, 0, 0, glow(HOT, 12)).box(-2, -3, -2, 4, 1, 4, glow(0xe0502a, 7)),
   };
@@ -94,7 +94,7 @@ export function* build(ctx, index) {
   });
   // embers over the lava
   isl.tick((dt) => {
-    if (ctx.reduced || Math.random() > dt * 9) return;
+    if (Math.random() > dt * 9) return;
     const q = river[1 + ((Math.random() * (river.length - 2)) | 0)];
     const p = isl.group.position;
     ctx.particles.add({ x: p.x + q[0] + (Math.random() - 0.5) * 4, y: 0, z: p.z + q[1] + (Math.random() - 0.5) * 2, vy: 1.5 + Math.random(), size: 0.12, life: 2, g: -0.3, float: 0.6, color: [0xffc23a, 0xff8a2a][(Math.random() * 2) | 0] });
@@ -156,19 +156,18 @@ function printer(isl, ctx, x, z) {
   const y0 = 21 * S;
   h.tick = (dt, t) => {
     gust = Math.max(0, gust - dt);
-    const run = ctx.reduced ? 0 : 1;
-    a += dt * (3 + h.heat * 22 + gust * 14) * run;
+    a += dt * (3 + h.heat * 22 + gust * 14);
     fans.forEach((m, i) => (m.rotation.z = a * (i ? 1 : -1)));
-    const q = t * (0.9 + 0.5 * run) * run;
+    const q = t * 1.4;
     const px = Math.sin(q) * 0.75;
     const pz = Math.cos(q * 1.3) * 0.45;
     beam.position.z = z + pz;
     head.position.set(x + px, y0 + Math.sin(q * 2.1) * 0.07, z + pz + 0.15);
-    cradle.rotation.x = Math.sin(t * 0.7 * run) * 0.22;
-    plate.rotation.y = t * 0.6 * run;
-    if (run && Math.random() < dt * (3 + h.heat * 26 + gust * 30))
+    cradle.rotation.x = Math.sin(t * 0.7) * 0.22;
+    plate.rotation.y = t * 0.6;
+    if (Math.random() < dt * (3 + h.heat * 26 + gust * 30))
       ctx.burst(isl, x - 1.3 + Math.random() * 2.6, 0.9 + Math.random() * 0.6, z + 2.5, 1, [0xe4faff, 0xbfefff, 0xffffff], { speed: 0.7, up: 0.7, size: 0.26, g: -0.4, life: 1 });
-    if (run && Math.random() < dt * 6) ctx.burst(isl, head.position.x, y0 - 0.95, head.position.z, 1, [0xffc23a, 0xff8a2a], { speed: 1.4, up: 1.2, size: 0.09, g: 8 });
+    if (Math.random() < dt * 6) ctx.burst(isl, head.position.x, y0 - 0.95, head.position.z, 1, [0xffc23a, 0xff8a2a], { speed: 1.4, up: 1.2, size: 0.09, g: 8 });
   };
 }
 
@@ -197,7 +196,6 @@ function table(isl, ctx, x, z) {
   });
   const h = isl.hot({ obj: t, part: 1, label: 'Compressor table', box: [x, 0, z, 4.9, 3, 2.4], lift: 0, grow: 0, onEnter: () => ctx.audio.knock(0.8), onClick: () => ctx.audio.clang(0.8) });
   h.tick = (dt, time) => {
-    if (ctx.reduced) return;
     units.forEach((q, i) => {
       const k = 0.25 + h.heat;
       q.position.y = 11 * S + Math.abs(Math.sin(time * 26 + i * 2)) * 0.035 * k;
@@ -239,7 +237,7 @@ function jig(isl, ctx, x, z) {
     // reach in, turn the clamp, let go
     k = damp(k, h.on ? 1 : 0, 6, dt);
     const work = h.on ? (Math.sin(t * 3) + 1) / 2 : 0;
-    glove.position.set(x + 2.9 - k * 0.7, 1.75 + (1 - k) * 0.15 + work * 0.45 * k + (ctx.reduced ? 0 : Math.sin(t * 1.8) * 0.05), z + 0.6 - k * 0.5);
+    glove.position.set(x + 2.9 - k * 0.7, 1.75 + (1 - k) * 0.15 + work * 0.45 * k + Math.sin(t * 1.8) * 0.05, z + 0.6 - k * 0.5);
     glove.rotation.z = k * 0.12;
     const c = clamps[1];
     c.g.position.y = c.y + work * 0.45 * k;
@@ -282,7 +280,7 @@ function tester(isl, ctx, x, z) {
   let k = 0;
   const h = isl.hot({ obj: cross, free: true, part: 3, label: 'Tensile tester, in the works', box: [x, 0, z, 4.2, 3.8, 2.2], onEnter: () => ctx.audio.servo(0.7, false), onClick: () => ctx.audio.clang(0.6) });
   h.tick = (dt, t) => {
-    const idle = ctx.reduced ? 0 : Math.max(0, Math.sin(t * 0.8)) * 0.35;
+    const idle = Math.max(0, Math.sin(t * 0.8)) * 0.35;
     k = damp(k, h.on ? 1 : idle, 3.2, dt);
     cross.position.y = (16 - 2.6 * k - Math.min(k, 0.02) * 10) * S;
     needle.rotation.z = 1.9 - k * 3.4 + (h.on ? Math.sin(t * 40) * 0.05 : 0);
@@ -302,7 +300,7 @@ function chimney(isl, ctx, x, z) {
   const y = (isl.heightAt(x, z) ?? 0) + 30 * 0.14;
   const h = isl.hot({ obj: null, quiet: true, box: [x, 0, z, 2, y, 2], onEnter: () => ctx.audio.steam(0.4) });
   h.tick = (dt) => {
-    if (ctx.reduced || Math.random() > dt * (3.5 + h.heat * 16)) return;
+    if (Math.random() > dt * (3.5 + h.heat * 16)) return;
     const p = isl.group.position;
     ctx.particles.add({ x: p.x + x, y, z: p.z + z, vx: 0.5, vy: 1.7, vz: -0.1, size: 0.55, grow: 1.1, life: 2.4, g: 0, spin: 0.6, color: [0xffe9e0, 0xf3d2cc][(Math.random() * 2) | 0] });
   };

@@ -1,5 +1,6 @@
 import { ISLANDS, SITE, SKILLS } from '../content.js';
 import { icon } from './icons.js';
+import { paint } from './paint.js';
 import { resumeHTML } from './resume.js';
 
 const el = (tag, cls, html) => {
@@ -10,7 +11,11 @@ const el = (tag, cls, html) => {
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-/** All flat text and controls. Panels are pinned to their island and slide with it. */
+/**
+ * All text and controls. On wide screens a panel lies on the ground of its island: the page
+ * holds the real thing, unseen and tilted to match, and a painted copy is drawn in the scene.
+ * On small screens the panels stand upright instead.
+ */
 export class Hud {
   constructor(ctx, go) {
     this.ctx = ctx;
@@ -39,7 +44,7 @@ export class Hud {
 
   buildTop() {
     const b = document.getElementById('sound');
-    const paint = () => {
+    const show = () => {
       const on = this.ctx.audio.on;
       b.innerHTML = on ? icon.soundOn : icon.soundOff;
       b.setAttribute('aria-pressed', String(on));
@@ -47,14 +52,32 @@ export class Hud {
     };
     b.addEventListener('click', () => {
       this.ctx.audio.toggle();
-      paint();
+      show();
     });
-    paint();
+    show();
+    this.motionButton();
     this.plate = document.getElementById('plate');
     this.plate.addEventListener('click', (e) => {
       e.preventDefault();
       this.go(0);
     });
+  }
+
+  /** Shown to visitors whose system asks for less motion, so they can still choose the full version. */
+  motionButton() {
+    const b = document.getElementById('motion');
+    const show = () => {
+      const text = this.ctx.reduced ? 'More motion' : 'Less motion';
+      b.innerHTML = `${this.ctx.reduced ? icon.play : icon.pause}<span>${text}</span>`;
+      b.title = text; // small screens only show the icon
+      b.setAttribute('aria-label', text);
+    };
+    b.hidden = !this.ctx.reduced && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    b.addEventListener('click', () => {
+      this.ctx.setMotion(this.ctx.reduced);
+      show();
+    });
+    show();
   }
 
   buildIsle(d, i) {
@@ -80,7 +103,11 @@ export class Hud {
     node.classList.add('pin');
     node.dataset.ui = '';
     isle.s.append(node);
-    isle.items.push({ node, key });
+    const it = { node, key, board: null };
+    isle.items.push(it);
+    // anything that changes how it looks means painting it again
+    for (const e of ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'focusin', 'focusout']) node.addEventListener(e, () => (it.stale = true));
+    node.addEventListener('focusin', () => this.reveal(isle, it));
     return node;
   }
 
@@ -149,14 +176,14 @@ export class Hud {
     this.select(isle.i, 0);
   }
 
-  /** Three short cards, each floating by its own raft. */
+  /** One card per stop along the way. */
   cardSet(isle) {
     const { d } = isle;
     d.parts.forEach((q, k) => {
-      const c = el('div', 'panel panel--card pix', `<h3 class="panel__h">${esc(q.tab)}</h3><p>${esc(q.body)}</p>`);
+      const c = el('div', 'panel panel--card pix', `<h3 class="panel__h">${esc(q.tab)}</h3><p class="panel__meta">${esc(q.fact)}</p><p>${esc(q.body)}</p>`);
       if (q.go) {
         const to = ISLANDS.findIndex((x) => x.id === q.go);
-        const b = el('button', 'btn pix', '<span>See the drone work</span>');
+        const b = el('button', 'btn pix', '<span>See the drone</span>');
         b.type = 'button';
         b.addEventListener('click', () => this.go(to));
         c.append(b);
@@ -182,17 +209,14 @@ export class Hud {
       return;
     }
     SKILLS.forEach((g, a) => {
-      const h = el('h3', 'tag tag--head', esc(g.label));
-      this.add(isle, h, `g${a}`);
-      g.items.forEach((it, b) => {
-        const t = el('p', 'tag', `${esc(it.name)}<span class="sr">, ${it.level} of 10</span>`);
-        this.add(isle, t, `g${a}r${b}`);
-      });
+      const t = el('div', 'tags', `<h3>${esc(g.label)}</h3>${g.items.map((it) => `<p>${esc(it.name)}<span class="sr">, ${it.level} of 10</span></p>`).join('')}`);
+      this.add(isle, t, `g${a}`);
     });
   }
 
   contactPanel(isle) {
     const { d } = isle;
+    const { portrait } = this.ctx.stage;
     const p = el('div', 'panel pix panel--contact', `<p class="panel__h">${esc(d.body)}</p>`);
     const row = (href, ic, label, sub, note) => {
       const a = el(href ? 'a' : 'button', `row pix${note === 0 ? ' row--main' : ''}`, `${ic}<span><strong>${label}</strong><small>${esc(sub)}</small></span>`);
@@ -201,7 +225,8 @@ export class Hud {
       a.dataset.note = note;
       a.addEventListener('pointerenter', () => this.ctx.onChip?.(isle.i, note, true));
       a.addEventListener('pointerleave', () => this.ctx.onChip?.(isle.i, note, false));
-      p.append(a);
+      if (portrait) p.append(a);
+      else this.add(isle, a, `row${note}`);
       return a;
     };
     row(`mailto:${SITE.email}`, icon.mail, 'Email me', SITE.email, 0);
@@ -209,7 +234,7 @@ export class Hud {
     g.target = '_blank';
     g.rel = 'noopener';
     row('', icon.file, 'View resume', 'Opens here, ready to print', 2).addEventListener('click', () => this.openResume());
-    this.add(isle, p, 'panel');
+    if (portrait) this.add(isle, p, 'panel');
   }
 
   buildBar() {
@@ -226,9 +251,10 @@ export class Hud {
       return a;
     });
   }
-  collect(i) {
+  collect(i, quiet) {
     this.slots[i].classList.add('is-met');
-    this.live.textContent = `${ISLANDS[i].creature} is following you.`;
+    if (ISLANDS[i].contact) this.live.textContent = 'All the creatures gather around a campfire.';
+    else if (!quiet) this.live.textContent = `${ISLANDS[i].creature} is following you.`;
   }
 
   select(i, k, fromUi = false) {
@@ -243,6 +269,7 @@ export class Hud {
       t.tabIndex = j === k ? 0 : -1;
       isle.bodies[j].classList.toggle('is-on', j === k);
     });
+    isle.items[0].stale = true;
     if (fromUi) this.ctx.onPart?.(i, k);
   }
 
@@ -296,6 +323,7 @@ export class Hud {
   layout(world, which) {
     const { stage } = this.ctx;
     const k = stage.ppu;
+    const { right: r, upv: u, flat } = stage;
     const all = [];
     // first change widths, then measure everything, then place it: the page is laid out once
     for (const i of which) {
@@ -305,11 +333,29 @@ export class Hud {
       this.isles[i].s.classList.remove('is-wait');
       for (const it of this.isles[i].items) {
         const a = def.pins?.[it.key];
-        it.node.classList.toggle('is-off', !stage.portrait && !a);
+        const { node } = it;
+        node.classList.toggle('is-off', !stage.portrait && !a);
         if (stage.portrait || !a) continue;
-        it.node.style.setProperty('--w', a.w ? `${(a.w * k).toFixed(1)}px` : '');
-        it.node.dataset.at = a.at || 'tl';
-        all.push({ it, a, f: def.focus });
+        node.style.setProperty('--w', a.w ? `${(a.w * k).toFixed(1)}px` : '');
+        const lies = flat && !!a.d;
+        node.classList.toggle('is-flat', lies);
+        it.board = world.islands[i].boards[it.key] ?? null;
+        if (it.board) it.board.painted &&= lies;
+        it.stale = lies;
+        node.style.transform = '';
+        if (!lies && !a.bare) {
+          all.push({ it, a, f: def.end && a.z * 2 > def.focus[1] + def.end[1] ? def.end : def.focus });
+          continue;
+        }
+        // tilt it the way the camera sees the ground
+        node.style.setProperty('--h', `${(a.d * k).toFixed(1)}px`);
+        node.style.setProperty('--f', a.fs);
+        node.style.setProperty('--row', `${((a.row ?? 0) * k).toFixed(2)}px`);
+        const y = it.board ? it.board.top : a.y || 0;
+        const tx = (a.x * r.x + a.z * r.z) * k;
+        const ty = -(a.x * u.x + y * u.y + a.z * u.z) * k;
+        node.style.left = node.style.top = '0';
+        node.style.transform = `matrix(${[r.x, -u.x, r.z, -u.z, tx, ty].map((v) => v.toFixed(4))})`;
       }
     }
     if (!all.length) return;
@@ -318,16 +364,45 @@ export class Hud {
       o.w = o.it.node.offsetWidth;
       o.h = o.it.node.offsetHeight;
     }
-    for (const { it, a, f, w, h } of all) {
+    for (const o of all) {
+      const { it, a, f, w, h } = o;
       const x = (a.x * stage.right.x + a.z * stage.right.z) * k;
       const y = -(a.x * stage.upv.x + (a.y || 0) * stage.upv.y + a.z * stage.upv.z) * k;
       // a panel never slides under the island bar, whatever the window size
       const rest = stage.height / 2 + (f[0] * stage.upv.x + f[1] * stage.upv.z) * k;
-      const over = a.at ? 0 : Math.max(0, rest + y + h + 20 - floor);
-      it.node.style.top = `${(y - over).toFixed(1)}px`;
+      const over = Math.max(0, rest + y + h + 20 - floor);
+      o.y = y - over;
       const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + w + 14 - stage.width;
-      it.node.style.left = `${(x - (a.at ? 0 : Math.max(0, side))).toFixed(1)}px`;
+      o.x = x - Math.max(0, side);
     }
+    // from the bottom up, each one makes room for those below it
+    all.sort((a, b) => b.y + b.h - a.y - a.h);
+    all.forEach((o, i) => {
+      for (const q of all.slice(0, i)) if (q.f === o.f && o.x < q.x + q.w && q.x < o.x + o.w) o.y = Math.min(o.y, q.y - o.h - 16);
+      o.it.node.style.top = `${o.y.toFixed(1)}px`;
+      o.it.node.style.left = `${o.x.toFixed(1)}px`;
+    });
+  }
+
+  /** Bring something on a long island into view when the keyboard reaches it. */
+  reveal(isle, it) {
+    const { world, scroll } = this.ctx;
+    const { def } = world.islands[isle.i];
+    const a = def.pins?.[it.key];
+    if (!def.end || !a?.d || !it.node.querySelector(':focus-visible')) return;
+    const f = (a.z + a.d / 2 - def.focus[1]) / (def.end[1] - def.focus[1]);
+    scroll.to(scroll.first[isle.i] + Math.min(1, Math.max(0, f)));
+  }
+
+  /** Paint one panel again if it has changed. */
+  repaint(isle) {
+    const it = isle.items.find((o) => o.stale && o.board);
+    if (!it) return;
+    it.stale = false;
+    const { node, board } = it;
+    const k = Math.min(1600 / node.offsetWidth, Math.max(1.3, this.ctx.stage.maxDpr * 1.4));
+    board.picture.image = paint(node, (it.canvas ??= document.createElement('canvas')), k);
+    board.painted = true;
   }
 
   update(world) {
@@ -335,12 +410,14 @@ export class Hud {
     this.isles.forEach((isle, i) => {
       const isl = world.islands[i];
       if (!isl) return;
-      const show = isl.near && isl.ready();
+      // upright panels belong to the island in front only; flat ones and docked ones stay with theirs
+      const show = isl.near && isl.ready() && (stage.flat || stage.portrait || i === this.cur);
       if (show !== isle.shown) {
         isle.shown = show;
         isle.s.classList.toggle('is-in', show);
       }
       if (!isl.near) return;
+      if (stage.flat && isl.built) this.repaint(isle);
       const p = stage.project(isl.group.position, _p);
       // on phones it is docked under the island, full width
       const to = stage.portrait ? `translate3d(0, ${(p.y + isl.dock * stage.ppu).toFixed(1)}px, 0)` : `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;

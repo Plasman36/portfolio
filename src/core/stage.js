@@ -38,6 +38,7 @@ export class Stage {
     this.bit = new Program(gl, S.BIT_VERT, S.FLAT_FRAG);
     this.line = new Program(gl, S.LINE_VERT, S.FLAT_FRAG);
     this.pic = new Program(gl, S.PIC_VERT, S.PIC_FRAG);
+    this.mat = new Program(gl, S.MAT_VERT, soft(S.MAT_FRAG));
     this.fixedDpr = fixed;
     this.dpr = this.maxDpr = dpr;
 
@@ -98,6 +99,8 @@ export class Stage {
     this.portrait = w / h < 0.82;
     // how many pixels one world unit covers
     this.ppu = this.portrait ? w / 22.5 : Math.min(w / 36.5, h / 20.6);
+    // is there room for readable writing on the ground? If not, the text stands upright in front
+    this.flat = !this.portrait && this.ppu >= 25;
     this.span = Math.max(w, h * 1.25) / this.ppu / 2 + 5; // half the width of the shadow map
     this.texel = (this.span * 2) / this.mapSize;
     this.fit();
@@ -329,14 +332,17 @@ export class Stage {
   }
 
   drawPicture(p) {
-    if (!this.pic.ready) return;
+    const program = p.flat ? this.mat : this.pic;
+    if (!program.ready) return;
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE2);
     if (!p.texture || p.image) {
       p.texture ??= gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, p.texture);
       if (p.image) {
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!p.flat);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, p.image);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.generateMipmap(gl.TEXTURE_2D);
         const more = gl.getExtension('EXT_texture_filter_anisotropic');
         if (more) gl.texParameterf(gl.TEXTURE_2D, more.TEXTURE_MAX_ANISOTROPY_EXT, 4);
@@ -351,11 +357,16 @@ export class Stage {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     } else gl.bindTexture(gl.TEXTURE_2D, p.texture);
     gl.activeTexture(gl.TEXTURE0);
-    const at = this.pic.use();
+    const at = program.use();
+    if (p.flat) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
     gl.bindVertexArray(this.empty);
     gl.uniformMatrix4fv(at.uModel, false, p.matrixWorld.elements);
     gl.uniform2fv(at.uSize, p.size);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (p.flat) gl.disable(gl.BLEND);
     this.stats.calls++;
   }
 }

@@ -1,6 +1,6 @@
 # Joshua Cai: portfolio islands
 
-A 3D portfolio made of eight floating islands, seen from above at a fixed angle. Scrolling flies from one to the next, and each island rises from below the screen in chunks as you reach it. Every island has its own theme and its own small creature, which joins the group following the mouse.
+A 3D portfolio made of eight floating islands, seen from above at a fixed angle. Scrolling flies from one to the next, and each island rises from below the screen in chunks as you reach it. Every island has its own theme and its own small creature, which joins the group following the mouse. On the last island they all sit down around a campfire instead. Text lies flat on the ground, and the creatures walk around it.
 
 | Island | Theme | Creature |
 | --- | --- | --- |
@@ -10,8 +10,8 @@ A 3D portfolio made of eight floating islands, seen from above at a fixed angle.
 | Duck Game AI | Castle and sparring ring | Duck |
 | DISC Alloys | Volcanic forge | Ember |
 | Skills | Farm, where crop rows are the skill bars | Bee |
-| Experience | Cherry blossom lake with rafts | Frog |
-| Contact | Snowy post office | Penguin |
+| Experience | Cherry blossom valley, twice as long as the others and scrolled through | Frog |
+| Contact | Snowy post office with a campfire | Penguin |
 
 Every model is built in code, block by block, and every sound is synthesized with the Web Audio API. The only pictures are the carousel photos and the island bar icons.
 
@@ -44,7 +44,6 @@ All text lives in `src/content.js`.
 - **Skill levels:** `SKILLS[].items[].level`, from 0 to 10. The current numbers are starting guesses.
 - **Carousel photos:** put pictures in `public/gallery/` and set `src` in `GALLERY`, for example `'./gallery/drone.jpg'`. The five there now are pictures of the models on the site. Pictures are cropped to 4:3.
 - **Resume:** "View resume" opens a page built from the same text. To use a PDF instead, put it in `public/` and set `SITE.resumeFile`, for example `'./resume.pdf'`.
-- **Rexall and Taekwondo:** both say "Details coming soon." until their `body` text is filled in.
 
 ## How it is put together
 
@@ -70,7 +69,7 @@ three.js supplies the scene graph and the maths. The drawing is done by a small 
 
 ## Accessibility and fallbacks
 
-- The system reduced-motion setting is respected: no fly-in, no smooth scrolling and calmer models.
+- With the system reduced-motion setting on, islands appear in place instead of flying in, the view never shakes and the carousel does not turn by itself. Small movements such as water and propellers keep going. A button at the top right switches between the two modes.
 - Island bar, tabs, carousel, resume and links all work from the keyboard.
 - Phones get their own arrangement of every island, with the text underneath.
 - Resolution steps down by itself when a device is slow.

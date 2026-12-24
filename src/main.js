@@ -17,7 +17,6 @@ import { GALLERY, ISLANDS } from './content.js';
 
 const root = document.documentElement;
 const Q = new URLSearchParams(location.search);
-const reduced = root.classList.contains('is-reduced');
 const plain = './resume.html';
 
 boot().catch((e) => {
@@ -29,17 +28,18 @@ boot().catch((e) => {
 async function boot() {
   history.scrollRestoration = 'manual';
   let font = document.fonts.load('1em "Rubik Variable"').then(() => (font = null), () => {});
-  const ctx = { reduced, quality: window.start.quality };
+  // reduced: islands are simply there instead of flying in, and nothing shakes the view
+  const ctx = { reduced: root.classList.contains('is-reduced'), quality: window.start.quality };
   const stage = (ctx.stage = new Stage(window.start));
   const audio = (ctx.audio = new Audio());
   const particles = (ctx.particles = stage.bits = new Particles(stage));
   const wide = !stage.portrait;
   ctx.burst = (isl, x, y, z, n, color, opts) => {
-    if (reduced || !isl.near) return;
+    if (!isl.near) return;
     const p = isl.group.position;
     particles.burst(p.x + x, y, p.z + z, n, color, opts);
   };
-  const at = +Q.get('p') || Math.max(0, ISLANDS.findIndex((d) => `#${d.id}` === location.hash));
+  const from = +Q.get('p') || Math.max(0, ISLANDS.findIndex((d) => `#${d.id}` === location.hash));
 
   // ---- build ---------------------------------------------------------------------------
   // Everything is built in short turns by the generators in `jobs`. Each island first says
@@ -48,7 +48,7 @@ async function boot() {
   const jobs = BUILDERS.map((b, i) => b.build(ctx, i));
   const islands = jobs.map((j) => j.next().value);
   const world = (ctx.world = new World(ctx, islands));
-  const scroll = (ctx.scroll = new Scroll(document.getElementById('track'), { smooth: !reduced }));
+  const scroll = (ctx.scroll = new Scroll(document.getElementById('track')));
   const pointer = (ctx.pointer = new Pointer(ctx, world));
   const hud = (ctx.hud = new Hud(ctx, (i) => scroll.go(i)));
   const beasts = (ctx.creatures = new Creatures(ctx, world, ISLANDS.map((d) => d.creature)));
@@ -120,15 +120,12 @@ async function boot() {
     world.layout(gaps, shifts, !wide);
     list();
     beasts.place();
-    const stops = [0];
-    for (let i = 0; i < islands.length - 1; i++) stops.push(stops[i] + gaps[i] * stage.ppu);
-    if (stops.length < 2) stops.push(1);
-    const u = scroll.setStops(stops);
-    scroll.go(u, { now: true });
+    const { u } = scroll;
+    scroll.setStops(world.stops.map((s) => s.v * stage.ppu), world.first);
+    scroll.to(u, { now: true });
   }
-  scroll.u = at;
   layout();
-  scroll.go(at, { now: true });
+  scroll.go(from, { now: true });
   let stale = false;
   addEventListener('resize', () => (stale = true));
   addEventListener('hashchange', () => {
@@ -143,13 +140,10 @@ async function boot() {
   let dwell = 0;
   ctx.onHover = (h) => {
     clearTimeout(dwell);
-    if (!h || h.quiet) {
-      hud.label('');
-      return;
-    }
+    // only things that do something when clicked, and the photos, say what they are
+    hud.label(!h?.tip ? '' : typeof h.label === 'function' ? h.label() : h.label);
+    if (!h || h.quiet || h.creature) return;
     audio.hover(h.note || h.part || 0);
-    const t = typeof h.label === 'function' ? h.label() : h.label;
-    hud.label(t);
     corners.k.x = 0.5;
     corners.k.v = 0;
     if (h.part !== undefined) dwell = setTimeout(() => hud.select(h.island.index, h.part), 130);
@@ -173,7 +167,15 @@ async function boot() {
     h.k.kick(9);
     h.onEnter?.();
   };
-  ctx.onCollect = (i) => hud.collect(i);
+  ctx.onCollect = (i, quiet) => hud.collect(i, quiet);
+  ctx.setMotion = (full) => {
+    ctx.reduced = !full;
+    root.classList.toggle('is-reduced', !full);
+    localStorage.setItem('jc-motion', full ? 'full' : 'reduce');
+    if (!full) return;
+    audio.whoosh(0.7);
+    islands[here].ripple(0, 0, 1.4);
+  };
   ctx.onGround = (g) => {
     if (!g.isl) return;
     if (g.wet) {
@@ -186,7 +188,7 @@ async function boot() {
     ctx.burst(g.isl, g.lx, g.h, g.lz, 7, 0xffffff, { speed: 1.8, up: 2.6, size: 0.16, g: 6 });
   };
   ctx.onLand = (isl, c) => {
-    if (reduced) return;
+    if (ctx.reduced) return;
     const p = isl.group.position;
     stage.shake = Math.min(1, stage.shake + 0.1);
     audio.thud(0.5, clamp((c.cx * stage.ppu) / stage.width, -0.7, 0.7));
@@ -205,13 +207,13 @@ async function boot() {
   function step(dt, ms, wall = dt) {
     time += dt;
     ctx.wall = wall;
-    stage.time = reduced ? 0 : time;
-    scroll.update(ms);
+    stage.time = time;
+    scroll.update(ms, wall);
     const u = scroll.u;
     const [x, z] = world.at(u);
     stage.look(x, z, time);
     stage.mood(...world.moodAt(u));
-    const n = Math.round(u);
+    const n = world.isleAt(u);
     if (n !== here) {
       here = n;
       hud.setCurrent(n);
@@ -275,7 +277,7 @@ async function boot() {
   const blocks = [...document.querySelectorAll('#load li')];
   const { port1, port2 } = new MessageChannel(); // like a timer of 0 ms, but without the browser's 4 ms minimum
   const pause = () => new Promise((r) => ((port1.onmessage = r), port2.postMessage(0)));
-  for (const i of [at, ...always])
+  for (const i of [from, ...always])
     while (jobs[i]) {
       work(i, performance.now() + 14);
       blocks.shift()?.classList.add('is-on');

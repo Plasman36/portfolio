@@ -9,51 +9,68 @@ const TAN = Math.tan(YAW);
 /** Screen height gained per unit of z when moving straight down the screen. */
 export const GROUND = Math.sin(PITCH) / Math.cos(YAW);
 export const RISE = Math.cos(PITCH);
+const REACH = { up: 10.5, down: 10.5 };
+const BOX = [21, 17];
 
 /** Lays the islands out in a chain, moves the view along it, and links them with stepping stones. */
 export class World {
   constructor(ctx, islands) {
     this.ctx = ctx;
     this.islands = islands;
-    this.focus = [];
+    this.stops = []; // where the view rests: { k: island, at: [x, z], v: distance down the page }
     this.steps = [];
     this.paths = []; // stepping stones, one batch per gap
     this.buildClouds();
   }
 
   /**
-   * gaps[k]    screen distance (world units) between the stops of islands k and k + 1
+   * gaps[k]    screen distance (world units) from the last stop of island k to the first of k + 1
    * shifts[k]  how far above the middle of the screen the island rests at its stop
+   * An island with def.end is long: the view travels along it from def.focus to def.end.
    */
   layout(gaps, shifts, portrait) {
     this.portrait = portrait;
-    this.focus = [];
+    this.stops = [];
     let v = 0; // distance down the page
     this.islands.forEach((isl, k) => {
       const f = isl.def.focus;
       const zig = portrait ? 0 : (k % 2 ? 1 : -1) * 1.3;
       const z = v / GROUND;
-      this.focus.push([zig - z * TAN, z]);
+      this.stops.push({ k, at: [zig - z * TAN, z], v });
       const zi = (v - (shifts[k] || 0)) / GROUND;
-      isl.group.position.set(zig - zi * TAN - f[0], 0, zi - f[1]);
+      const p = isl.group.position.set(zig - zi * TAN - f[0], 0, zi - f[1]);
+      const e = isl.def.end;
+      if (e) {
+        v += (e[1] - f[1]) * GROUND;
+        this.stops.push({ k, at: [p.x + e[0], p.z + e[1]], v });
+      }
       v += gaps[k] ?? 0;
     });
     this.placeSteps();
   }
 
+  /** The first stop of each island. */
+  get first() {
+    return this.islands.map((_, k) => this.stops.findIndex((s) => s.k === k));
+  }
+  /** Which island the view is on. */
+  isleAt(u) {
+    return this.stops[clamp(Math.round(u), 0, this.stops.length - 1)].k;
+  }
+
   at(u) {
-    const n = this.focus.length - 1;
+    const n = this.stops.length - 1;
     const c = clamp(u, 0, n);
     const i = Math.max(0, Math.min(n - 1, Math.floor(c)));
     let f = c - i;
-    if (this.portrait) {
-      // follow the finger exactly
-      const [a, b] = [this.focus[i], this.focus[Math.min(n, i + 1)]];
+    const p = (k) => this.stops[clamp(k, 0, n)].at;
+    if (this.portrait || this.stops[i].k === this.stops[i + 1].k) {
+      // straight along: a finger is followed exactly, and so is the scroll on a long island
+      const [a, b] = [p(i), p(i + 1)];
       return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, i, f];
     }
-    // linger on each island, hurry between them
-    f -= (0.5 * Math.sin(f * Math.PI * 2)) / (Math.PI * 2);
-    const p = (k) => this.focus[clamp(k, 0, n)];
+    // slow down a little at each island
+    f -= (0.22 * Math.sin(f * Math.PI * 2)) / (Math.PI * 2);
     const cr = (a, b, d, e, t) =>
       0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t);
     const [p0, p1, p2, p3] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
@@ -112,7 +129,8 @@ export class World {
   moodAt(u) {
     const [, , i, f] = this.at(u);
     const t = clamp((f - 0.3) / 0.4);
-    return [this.islands[i].def.mood, this.islands[Math.min(i + 1, this.islands.length - 1)].def.mood, t * t * (3 - 2 * t)];
+    const mood = (s) => this.islands[this.stops[Math.min(s, this.stops.length - 1)].k].def.mood;
+    return [mood(i), mood(i + 1), t * t * (3 - 2 * t)];
   }
 
   update(dt, time, u) {
@@ -126,21 +144,22 @@ export class World {
       const dx = p.x - f.x;
       const dz = p.z - f.z;
       const down = -(dx * stage.upv.x + dz * stage.upv.z) + (0 - f.y) * -stage.upv.y;
-      const reach = halfH + 15;
+      // how much of it lies above and below that point (measured once it is built)
+      const e = isl.built ? (isl.reach ??= isl.extent(stage.upv)) : (isl.def.reach ?? REACH);
       // on phones an island also counts as here while the text docked under it is on screen
       const tail = this.portrait ? isl.tail : 0;
-      const near = down < reach && down > -reach - 4 - tail;
+      const near = down - e.up < halfH + 4.5 && down + e.down > -halfH - 8.5 - tail;
+      isl.low = halfH - down; // the bottom of the screen, measured from the island's middle
       const live = near || isl.state === 'rising';
       isl.near = near;
-      if (isl.state === 'down' && this.live && down < halfH + 6.5 && down > -halfH - 12 - tail && this.ctx.need(k)) {
-        isl.rise({ depth: (halfH + Math.max(0, down)) / RISE * 0.95 + 14, instant: this.ctx.reduced });
+      if (isl.state === 'down' && this.live && down - e.up < halfH - 4 && down + e.down > -halfH - 1.5 - tail && this.ctx.need(k)) {
+        isl.rise({ depth: ((halfH + (isl.def.end ? halfH : Math.max(0, down))) / RISE) * 0.95 + 14, instant: this.ctx.reduced });
         this.raiseSteps(k - 1);
         this.ctx.onRise?.(isl);
       }
       if (live) isl.update(dt, time);
       if (!isl.built) continue;
       // draw it only while some of it is on screen (props reach up, rock hangs down)
-      const e = (isl.reach ??= isl.extent(stage.upv));
       isl.batch.seen = isl.state === 'rising' || (live && isl.state !== 'down' && down - e.up - 7 < halfH && down + e.down + 9 > -halfH);
       isl.batch.moving = isl.moving;
     }
@@ -157,7 +176,7 @@ export class World {
       s.mesh.visible = s.t > s.i * 0.09;
       const rise = -30 * Math.pow(1 - k, 3);
       s.k2.to = 0;
-      s.mesh.position.y = rise + s.k2.step(dt) + (this.ctx.reduced ? 0 : Math.sin(time * 1.1 + s.seed) * 0.09) - 0.1;
+      s.mesh.position.y = rise + s.k2.step(dt) + Math.sin(time * 1.1 + s.seed) * 0.09 - 0.1;
     }
     const mood = this.moodAt(u);
     const c = lerp(mood[0].clouds ?? 1, mood[1].clouds ?? 1, mood[2]);
@@ -167,7 +186,7 @@ export class World {
     const fu = f.x * stage.upv.x + f.z * stage.upv.z;
     for (const q of this.clouds) {
       const par = 0.35 + (1 - q.far) * 0.35;
-      const a = wrap(q.a + time * q.v * (this.ctx.reduced ? 0 : 1) - fr * par, w) - w / 2;
+      const a = wrap(q.a + time * q.v - fr * par, w) - w / 2;
       const b = wrap(q.b - fu * par, h) - h / 2;
       q.m.position.copy(f).addScaledVector(stage.right, a).addScaledVector(stage.upv, b).addScaledVector(stage.dir, 70);
       const s = q.s * c;
@@ -187,7 +206,8 @@ export class World {
       const p = isl.group.position;
       const lx = x - p.x;
       const lz = z - p.z;
-      if (Math.abs(lx) > 21 || Math.abs(lz) > 17) continue;
+      const [w, d] = isl.def.box ?? BOX;
+      if (Math.abs(lx) > w || Math.abs(lz) > d) continue;
       const h = isl.heightAt(lx, lz);
       if (h !== null) return { h, wet: isl.isWet(lx, lz), isl, lx, lz };
     }
