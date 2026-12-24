@@ -30,7 +30,7 @@ export function* build(ctx, index) {
   // phones get a narrower, taller island with the same things on it
   const L = P
     ? { rx: 11.4, rz: 13.4, cz: -0.6, pool: [3.4, 12.4], exit: [-2.6, 13], back: -11.2, title: [-7.7, -10.2], role: [-9.4, -2.5], deck: [0.6, 5.0], path: [[-2.6, 14], [-4.6, 9], [-6.8, 3], [-6.8, 0]] }
-    : { rx: 16.4, rz: 9.9, cz: -0.4, pool: [3.6, 9.4], exit: [-1.5, 9.8], back: -7.6, title: [-12.6, -5.7], role: [-12.4, -3.25], deck: [8.2, 1.7], path: [[-1.5, 11], [-1.8, 6], [-0.8, 2], [1.2, -2.2]] };
+    : { rx: 16.4, rz: 9.9, cz: -0.4, pool: [3.6, 9.4], exit: [0.7, 9.9], back: -7.6, title: [-12.6, -5.7], role: [-12.4, -3.25], deck: [8.2, 1.7], path: [[0.7, 11], [0.4, 6.6], [-0.8, 2], [1.2, -2.2]] };
   isl.def = {
     ...def,
     focus: P ? [0, 0] : [0, 0.45],

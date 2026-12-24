@@ -3,23 +3,13 @@ import { Shape, Vox } from '../voxel/vox.js';
 import { Batch, Part, Picture } from '../core/batch.js';
 import { Liquid } from '../core/liquid.js';
 import { Spring, clamp, ease, hash, noise, rng } from '../core/utils.js';
+import { CELL, N, NONE, at, col, row, under } from './grid.js';
+import { Walk } from './walk.js';
 
-export const CELL = 0.5; // size of a terrain cell in world units
 const PER = 10; // cells across a chunk
 const CHUNK = PER * CELL; // chunk width in world units
 
-// Ground heights live in one square grid of cells, big enough for any island.
-const N = 128;
-const NONE = -128;
 const NEXT = [1, -1, N, -N];
-const at = (i, k) => (k + N / 2) * N + i + N / 2;
-const under = (x, z) => {
-  const i = Math.floor(x / CELL);
-  const k = Math.floor(z / CELL);
-  return i < -N / 2 || k < -N / 2 || i >= N / 2 || k >= N / 2 ? -1 : at(i, k);
-};
-const col = (q) => (q % N) - N / 2;
-const row = (q) => Math.floor(q / N) - N / 2;
 
 // Each island keeps its own random numbers: add new names at the end.
 const SEED = ['home', 'ascension', 'hand', 'duck', 'disc', 'skills', 'experience', 'contact'];
@@ -60,6 +50,7 @@ export class Island {
     this.solids = [];
     this.boards = {};
     this.pops = [];
+    this.props = [];
     this.state = 'down';
     this.t = 0;
     this.R = rng(SEED.indexOf(id) * 997 + 13); // by name, so moving an island does not rearrange it
@@ -96,6 +87,9 @@ export class Island {
         } else H[q] = Math.round(height(x, z));
         cells.push(q);
       }
+    // the stepping stones always lead onto solid ground
+    if (this.index) this.grow(...this.def.entry, 1.7);
+    this.grow(...this.def.exit, 1.7);
   }
 
   /** Steps from every listed cell to the nearest cell where edge() holds, 255 if beyond max. */
@@ -280,7 +274,7 @@ export class Island {
   put(vox, x, z, { y = 0, s = 0.125, rot = 0, abs = false, solid = 0, jitter = 0.05, ao = true } = {}) {
     const v = rot ? vox.rot(rot) : vox;
     const g = abs ? 0 : this.floor(x, z, solid);
-    if (import.meta.env.DEV) (this.props ??= []).push({ v, x, y: g + y, z, s, abs });
+    this.props.push({ v, x, y: g + y, z, s, abs });
     this.bake(v, x, z, { x, y: g + y, z, s, jitter, ao });
     if (solid) this.solids.push([x, z, solid]);
     return this;
@@ -359,6 +353,26 @@ export class Island {
     }
     if (!this.ctx.stage.portrait) for (const [k, p] of Object.entries(this.def.pins)) if (p.d) this.boards[k] = new Board(this, p);
     yield;
+    // props that come up past a creature's knees are in its way, leaves and grass are not
+    const { H } = this;
+    this.tall = new Uint8Array(N * N);
+    let cells = 0;
+    for (const { v, x, y, z, s } of this.props) {
+      const low = (0.28 - y) / s;
+      if (low - 4 / s > v.y0 + v.h || (cells += v.w * v.h * v.l) < 0) continue;
+      v.each((i, j, k, c) => {
+        if (c >> 28 || j < low) return;
+        const q = under(x + (i + 0.5) * s, z + (k + 0.5) * s);
+        if (q < 0 || this.tall[q] || H[q] === NONE) return;
+        const up = y + (j + 0.5) * s - H[q] * CELL;
+        if (up > 0.28 && up < 1.1) this.tall[q] = 1;
+      });
+      if (cells > 60000) {
+        cells = 0;
+        yield;
+      }
+    }
+    if (!import.meta.env.DEV) this.props = [];
     this.batch = new Batch(this.ctx.stage, this.group);
     yield* this.batch.build();
     if (this.pool) this.batch.liquid = new Liquid(this.ctx.stage, this.pool, this.surface());
@@ -502,6 +516,12 @@ export class Island {
       h.tick?.(dt, time, h);
     }
     for (const f of this.ticks) f(dt, time, this);
+  }
+
+  /** Where creatures can walk. Upright panels don't lie in the way, so it depends on the window. */
+  get walk() {
+    if (this.way?.flat !== this.ctx.stage.flat) this.way = new Walk(this);
+    return this.way;
   }
 
   /** Is it standing, or nearly? With a point: is the ground there standing yet? */

@@ -88,6 +88,7 @@ export class Carousel {
       lift: 0.1,
       onClick: () => this.turn(1),
     });
+    isl.solids.push([x, z, 2.2], [x - 1.8, z, 1.7], [x + 1.8, z, 1.7], [x - 3, z + 3.1, 0.6], [x + 3, z + 3.1, 0.6]);
     this.lay(1);
     isl.tick((dt) => this.update(dt));
   }

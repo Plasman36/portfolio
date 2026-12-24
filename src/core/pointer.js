@@ -1,5 +1,5 @@
 import * as THREE from './three.js';
-import { CELL } from '../world/island.js';
+import { CELL } from '../world/grid.js';
 
 const _o = new THREE.Vector3();
 

@@ -1,8 +1,7 @@
 import * as THREE from '../core/three.js';
 import { Shape, Vox, glow } from '../voxel/vox.js';
-import { cloud } from '../voxel/kit.js';
 import { Batch, Part } from '../core/batch.js';
-import { Spring, clamp, damp, ease, turn } from '../core/utils.js';
+import { Spring, clamp, damp, ease, lerp, turn } from '../core/utils.js';
 
 const S = 0.1;
 const part = (vox, at = [0, 0, 0]) => new Part(new Shape(vox, { s: S, at, jitter: 0.03 }));
@@ -38,7 +37,7 @@ const MODELS = {
       g, side: true,
       pose(t, m) {
         legs.forEach((q, i) => (q.position.y = 0.16 + Math.max(0, Math.sin(t * 26 + i * 2.1)) * 0.12 * m));
-        const w = Math.sin(t * (m ? 14 : 2.4));
+        const w = Math.sin(t * 2.4) * (1 - m) + Math.sin(t * 14) * m;
         l.rotation.x = -0.35 - Math.max(0, w) * 0.5;
         r.rotation.x = -0.35 - Math.max(0, -w) * 0.5;
       },
@@ -90,7 +89,7 @@ const MODELS = {
       g, hop: 0.75,
       pose(t, m, c) {
         const a = c.air > 0.02 ? 1 : 0;
-        const s = m ? Math.sin(t * 17) : 0;
+        const s = Math.sin(t * 17) * m;
         f1.up.rotation.x = s * 0.7 - a * 0.5;
         f2.up.rotation.x = -s * 0.7 - a * 0.5;
         f1.lo.rotation.x = Math.max(0, -s) * 0.7 + a * 0.9;
@@ -251,9 +250,10 @@ export class Creatures {
       this.root.add(g);
       const c = {
         i, kind, isl, g, m, name: names[i], creature: true, label: names[i],
+        k: i, s: -1, // where it is: on island k, or on stone s of the path from there to the next
         x: 0, z: 0, y: 0, base: 0, air: 0, vy: 0, a: 0.3, hopT: 0, hopD: 0, move: 0,
         squash: new Spring(0, 320, 14), awake: false, on: false, obj: null, seed: i * 1.7,
-        clock: 0, sit: 0, wave: 0, roast: 0, stick: roastingStick(),
+        clock: 0, sit: 0, wave: 0, roast: 0, rest: 0, stick: roastingStick(),
       };
       g.add(c.stick.g);
       c.onEnter = () => this.poke(c, 4.2);
@@ -266,25 +266,32 @@ export class Creatures {
       };
       this.all.push(c);
     });
-    const pg = [1, 2].map((s) => new Shape(cloud(s, 5), { s: 0.16, at: [0, 3, 0], jitter: 0.01, iso: true }));
-    this.puffs = Array.from({ length: 16 }, (_, i) => {
-      const m = new Part(pg[i % 2], { casts: false });
-      m.visible = false;
-      this.root.add(m);
-      return { m, t: 9 };
-    });
-    this.pi = 0;
-    this.texts = []; // the text boards in view, as rectangles in world space
+    this.point = new THREE.Vector3(); // what the visitor points at
     this.batch = new Batch(ctx.stage, this.root);
   }
 
-  /** Put every creature back on its own island. */
+  /** The islands have been laid out: put everyone where they belong. */
   place() {
+    const { islands, trail } = this.world;
     for (const c of this.all) {
-      if (c.awake || !c.isl.nest) continue;
-      const [x, z] = c.isl.nest;
-      c.x = c.isl.group.position.x + x;
-      c.z = c.isl.group.position.z + z;
+      if (!c.isl.built) continue;
+      const p = islands[c.k].group.position;
+      if (!c.awake) {
+        const n = c.isl.walk.nearest(...c.isl.nest) ?? { x: c.isl.nest[0], z: c.isl.nest[1] };
+        c.x = p.x + n.x;
+        c.z = p.z + n.z;
+      } else if (c.s >= 0) {
+        c.s = Math.min(c.s, trail[c.k].length - 1);
+        ({ x: c.x, z: c.z } = trail[c.k][c.s]);
+        c.hopT = 0;
+      } else {
+        // the island may have moved under it
+        c.x += p.x - c.ox;
+        c.z += p.z - c.oz;
+        c.hopT = 0;
+      }
+      c.ox = p.x;
+      c.oz = p.z;
     }
   }
 
@@ -335,30 +342,6 @@ export class Creatures {
     // the local creature leads, everyone else keeps their place in line
     if (c0?.awake && this.line[0] !== c0) this.line = [c0, ...this.line.filter((c) => c !== c0)];
 
-    this.texts.length = 0;
-    for (const isl of world.islands) {
-      if (!isl.near) continue;
-      const o = isl.group.position;
-      for (const k in isl.boards) {
-        const b = isl.boards[k];
-        if (b.group.visible) this.texts.push([o.x + b.x - EDGE, o.z + b.z - EDGE, o.x + b.x + b.w + EDGE, o.z + b.z + b.d + EDGE + TALL]);
-      }
-    }
-
-    const f = ctx.stage.focus;
-    const lead = _t;
-    const text = this.texts.find((r) => inside(p.point.x, p.point.z, r));
-    if (p.seen && !p.away) {
-      if (text) beside(text, p.point, this.line[0] ?? p.point, lead);
-      else if (!p.overUi) lead.copy(p.point);
-      else if (Math.hypot(lead.x - f.x, lead.z - f.z) > 14) lead.set(f.x, 0, f.z + 4);
-    } else if (c0) {
-      const [x, z] = c0.isl.nest || [0, 0]; // (none until the island is built)
-      lead.set(c0.isl.group.position.x + x, 0, c0.isl.group.position.z + z);
-    }
-
-    let px = lead.x;
-    let pz = lead.z;
     const camp = c0?.isl.camp && (this.camp || c0.isl.ready());
     if (camp) this.gather(dt, c0);
     else this.camp = null;
@@ -366,23 +349,17 @@ export class Creatures {
       if (!camp) c.seated = false;
       c.sit = damp(c.sit, c.seated ? 1 : 0, 7, dt);
     }
-    if (!camp) this.line.forEach((c, j) => {
-      const gap = j === 0 ? 0.9 : 1.25;
-      let dx = px - c.x;
-      let dz = pz - c.z;
-      let d = Math.hypot(dx, dz);
-      if (d > 34) {
-        // left far behind by a jump in the menu: catch up just off screen
-        c.x = px - (dx / d) * 16;
-        c.z = pz - (dz / d) * 16;
-        dx = px - c.x;
-        dz = pz - c.z;
-        d = 16;
-      }
-      this.steer(c, px, pz, gap, dt, j);
-      px = c.x;
-      pz = c.z;
-    });
+    if (!camp && this.line.length) {
+      const goal = this.goal(c0);
+      let to = goal;
+      this.line.forEach((c, j) => {
+        if (!to) return;
+        this.catchUp(c, goal);
+        // as near as it gets when the pointer is out of reach, otherwise a little beside it
+        this.steer(c, to, j ? 1.25 : goal.d > 0.6 ? 0 : 0.9, dt, j);
+        to = c.hopT > 0 ? _to.set(j, c.k, c.s, c.tx, c.tz) : c;
+      });
+    }
 
     for (const c of this.all) {
       const near = c.awake || (c.isl.near && c.isl.ready());
@@ -393,18 +370,70 @@ export class Creatures {
       if (!c.g.visible) continue;
       this.draw(c, dt, time);
     }
+  }
 
-    for (const q of this.puffs) {
-      if (q.t > 1.1) {
-        q.m.visible = false;
-        continue;
-      }
-      q.t += dt;
-      const k = q.t / 1.1;
-      q.m.visible = true;
-      q.m.scale.setScalar(Math.max(0.01, k < 0.15 ? ease.outBack(k / 0.15) : 1 - Math.max(0, k - 0.45) / 0.55));
-      q.m.position.y = q.y - k * k * 0.7;
+  /** The place closest to the pointer that has ground: on an island in view, or on a stone between two. */
+  goal(c0) {
+    const { ctx, world } = this;
+    const p = ctx.pointer;
+    const f = ctx.stage.focus;
+    const at = this.point;
+    if (p.seen && !p.away) {
+      // panels that lie on the ground are part of the scene, the other controls are not
+      const text = world.islands.some((isl) => isl.near && isl.taken(p.point.x - isl.group.position.x, p.point.z - isl.group.position.z));
+      if (text || !p.overUi) at.copy(p.point);
+      else if (Math.hypot(at.x - f.x, at.z - f.z) > 14) at.set(f.x, 0, f.z + 4);
+    } else if (c0?.isl.nest) at.set(c0.isl.group.position.x + c0.isl.nest[0], 0, c0.isl.group.position.z + c0.isl.nest[1]);
+    let best = null;
+    world.islands.forEach((isl, k) => {
+      if (!isl.near || !isl.built || isl.state === 'down') return;
+      const o = isl.group.position;
+      const q = isl.walk.nearest(at.x - o.x, at.z - o.z);
+      if (q && !(q.d >= best?.d)) best = { k, s: -1, x: q.x + o.x, z: q.z + o.z, d: q.d };
+    });
+    for (const s of world.steps) {
+      if (!steady(s)) continue;
+      const d = Math.max(0.01, Math.hypot(s.x - at.x, s.z - at.z) - 0.7);
+      if (!(d >= best?.d)) best = { k: s.k, s: s.i - 1, x: s.x, z: s.z, d };
     }
+    return best;
+  }
+
+  /** Is a place far enough up or down the page to be out of view? */
+  hidden(p) {
+    const { stage } = this.ctx;
+    return Math.abs((p.x - stage.focus.x) * stage.upv.x + (p.z - stage.focus.z) * stage.upv.z) > stage.height / stage.ppu / 2 + 2;
+  }
+
+  /** Whoever falls far behind catches up out of sight, on the stones that lead there from their side. */
+  catchUp(c, to) {
+    if (Math.hypot(c.x - to.x, c.z - to.z) < 24 || !this.hidden(c)) return;
+    const { world } = this;
+    const down = order(c) < order(to);
+    const k = down && to.s < 0 ? to.k - 1 : to.k;
+    const trail = world.trail[k];
+    if (!trail) return;
+    world.raiseSteps(k);
+    const near = down ? [...trail].reverse() : trail;
+    let s = near.find((o) => this.hidden(o));
+    if (!s && Math.abs(order(to) - order(c)) > 150) {
+      s = near[near.length - 1]; // all in view, and still an island away: it pops up like a new one
+      c.g.visible = false;
+    }
+    if (!s || !steady(s) || (s.k * 100 + s.i - order(c)) * (down ? 1 : -1) <= 0) return;
+    this.move(c, k, s.i - 1);
+    c.x = s.x;
+    c.z = s.z;
+    c.hopT = 0;
+  }
+
+  /** Note where a creature is, or is about to be. */
+  move(c, k, s) {
+    const p = this.world.islands[k].group.position;
+    c.k = k;
+    c.s = s;
+    c.ox = p.x;
+    c.oz = p.z;
   }
 
   /**
@@ -418,16 +447,7 @@ export class Creatures {
     const o = isl.group.position;
     if (!this.camp) {
       this.camp = { t: 0, hop: 0.5 };
-      const [ex, ez] = isl.def.entry;
-      let n = 0;
-      for (const c of this.all) {
-        if (c === host || c.awake) continue;
-        // those left behind come up the stepping stones too
-        this.wake(c, true);
-        c.x = o.x + ex + (n % 2 ? 0.7 : -0.7);
-        c.z = o.z + ez - 5 - n++ * 1.2;
-        c.hopT = 0;
-      }
+      for (const c of this.all) if (c !== host) this.wake(c, true);
     }
     const q = this.camp;
     q.t += dt;
@@ -441,24 +461,28 @@ export class Creatures {
       SOUND.penguin(audio);
     }
     this.all.forEach((c, i) => {
-      const seat = seats[i];
-      const x = o.x + seat[0];
-      const z = o.z + seat[1];
-      const d = Math.hypot(x - c.x, z - c.z);
-      if (!c.seated && q.t > (c === host ? CALL : 1.3 + i * 0.16)) {
-        if (d > 34) {
-          c.x = x + ((c.x - x) / d) * 16;
-          c.z = z + ((c.z - z) / d) * 16;
-        }
-        this.steer(c, x, z, 0, dt, 9);
-        if (d < 0.3 && !(c.hopT > 0)) {
+      const x = o.x + seats[i][0];
+      const z = o.z + seats[i][1];
+      const seat = { k: isl.index, s: -1, x, z };
+      const start = c === host ? CALL : 1.3 + i * 0.16;
+      if (!c.seated) this.catchUp(c, seat); // those left behind come up the stones too
+      if (!c.seated && q.t > start) {
+        const here = c.s < 0 && c.k === isl.index;
+        const d = Math.hypot(x - c.x, z - c.z);
+        if (c.hopT > 0) this.steer(c, seat, 0, dt, 9);
+        else if (here && d < 0.05) {
           c.seated = true;
           c.roast = -i * 0.7;
           c.squash.kick(-3);
           audio.tick(0.4);
           audio.note(i * 2, 0.3, 'pluck');
           this.ctx.onCollect?.(c.i, true);
-        }
+        } else if (here && d < 2.2) this.leap(c, x, z, 0.3, 0.8);
+        else if (q.t > start + 8) {
+          // nobody misses the fire: whoever is held up takes one big jump
+          this.move(c, isl.index, -1);
+          this.leap(c, x, z, 0.9, 5);
+        } else this.steer(c, seat, 0, dt, 9);
       } else if (c.seated) {
         c.x = damp(c.x, x, 14, dt);
         c.z = damp(c.z, z, 14, dt);
@@ -467,7 +491,7 @@ export class Creatures {
         c.hopT = 0;
         c.aim = Math.atan2(o.x + fx - x, o.z + fz - z);
         c.a += turn(c.a, c.aim) * (1 - Math.exp(-9 * dt));
-      } else this.steer(c, c.x, c.z, 0, dt, 9);
+      } else this.steer(c, c, 0, dt, 9);
     });
   }
 
@@ -496,93 +520,162 @@ export class Creatures {
     g.rotation.y = -0.1 + Math.sin(time * 0.9 + c.seed * 2) * 0.05;
   }
 
-  /** The next point to head for so that the way to x, z does not lead over any text. */
-  around(c, x, z) {
-    for (const r of this.texts) {
-      if (!crosses(c.x, c.z, x, z, r)) continue;
-      if (inside(c.x, c.z, r)) return beside(r, c, c, _w);
-      let best = 1e9;
-      _w.set(x, 0, z);
-      for (const [a, b] of [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]]) {
-        const d = Math.hypot(a - c.x, b - c.z);
-        if (d < 0.35 || crosses(c.x, c.z, a, b, r)) continue;
-        const cost = d + Math.hypot(x - a, z - b) + (crosses(a, b, x, z, r) ? 9 : 0);
-        if (cost < best) {
-          best = cost;
-          _w.set(a, 0, b);
-        }
+  /**
+   * The next point on the way from a creature to a place, and how long the whole way is.
+   * Between islands it leads from stone to stone; `to` is then the stone or the shore to hop to.
+   */
+  next(c, to) {
+    const { islands, trail } = this.world;
+    const w = _next;
+    const dir = Math.sign(order(to) - order(c));
+    const at = (x, z, far, last, hop) => Object.assign(w, { x, z, far, last, hop });
+    const stay = () => at(c.x, c.z, 0, true, null);
+    if (c.s < 0) {
+      const isl = islands[c.k];
+      if (!isl.built || isl.state === 'down') return stay();
+      const o = isl.group.position;
+      const { walk } = isl;
+      if (!dir) {
+        const r = walk.route(c.x - o.x, c.z - o.z, to.x - o.x, to.z - o.z, _route);
+        return at(r.x + o.x, r.z + o.z, r.far, r.last, null);
       }
-      return _w;
+      const path = trail[dir > 0 ? c.k : c.k - 1];
+      const s = path?.[dir > 0 ? 0 : path.length - 1];
+      const shore = s && walk.shore(s.x - o.x, s.z - o.z);
+      if (!shore) return stay();
+      const rest = Math.hypot(to.x - shore.x - o.x, to.z - shore.z - o.z);
+      const r = walk.route(c.x - o.x, c.z - o.z, shore.x, shore.z, _route);
+      if (r.far > 0.3) return at(r.x + o.x, r.z + o.z, r.far + rest, false, null);
+      return this.stone(c, s, to, w, stay);
     }
-    return _w.set(x, 0, z);
+    if (!dir) return at(to.x, to.z, Math.hypot(to.x - c.x, to.z - c.z), true, null);
+    const path = trail[c.k];
+    let n = c.s + dir;
+    // two at a time when in a hurry
+    if (apart(c, to) > 9 && path[n + dir] && steady(path[n + dir])) n += dir;
+    if (path[n]) return this.stone(c, path[n], to, w, stay);
+    const k = n < 0 ? c.k : c.k + 1;
+    const isl = islands[k];
+    if (!isl.built || isl.state === 'down') return stay();
+    const o = isl.group.position;
+    const shore = isl.walk.shore(c.x - o.x, c.z - o.z);
+    if (!shore) return stay();
+    const [x, z] = [shore.x + o.x, shore.z + o.z];
+    return at(x, z, Math.hypot(x - c.x, z - c.z) + Math.hypot(to.x - x, to.z - z), false, [k, -1]);
+  }
+  stone(c, s, to, w, stay) {
+    if (!steady(s)) return stay();
+    // room for two on the last one; whoever comes later waits further back
+    const mates = this.line.filter((o) => o !== c && o.k === s.k && o.s === s.i - 1).length;
+    if (to.k === s.k && to.s === s.i - 1 && mates > 1) return stay();
+    const x = s.x + (this.line.indexOf(c) % 2 ? 0.36 : -0.36);
+    return Object.assign(w, { x, z: s.z, far: Math.hypot(x - c.x, s.z - c.z) + Math.hypot(to.x - x, to.z - s.z), last: false, hop: [s.k, s.i - 1] });
   }
 
-  steer(c, x, z, gap, dt, j) {
+  /** Take c towards a place, up to `gap` from it. */
+  steer(c, to, gap, dt, j) {
     const m = c.m;
-    const w = this.around(c, x, z);
-    const dx = w.x - c.x;
-    const dz = w.z - c.z;
-    const d = Math.hypot(dx, dz); // to the next turn
-    const more = Math.hypot(x - w.x, z - w.z); // and from there
-    const far = d + more - gap;
-    const top = clamp(far * 3.4, 0, 19);
-    if (m.fly) {
-      const k = far > 0 ? Math.min(top, (more ? d : far) / dt) : 0;
-      c.move = damp(c.move, clamp(k / 5), 7, dt);
-      if (d > 0.01 && k > 0) {
-        c.x += (dx / d) * k * dt;
-        c.z += (dz / d) * k * dt;
-      }
-      if (k > 0.4) c.a += turn(c.a, Math.atan2(dx, dz)) * (1 - Math.exp(-9 * dt));
-      return;
-    }
+    if (m.fly) return this.glide(c, to, gap, dt);
     if (c.hopT > 0) {
       c.hopT -= dt;
       const t = clamp(1 - c.hopT / c.hopD);
-      c.x = c.fx + (c.tx - c.fx) * t;
-      c.z = c.fz + (c.tz - c.fz) * t;
+      c.x = lerp(c.fx, c.tx, t);
+      c.z = lerp(c.fz, c.tz, t);
       c.arc = Math.sin(t * Math.PI) * c.hopH;
       if (c.hopT <= 0) this.land(c, j);
-    } else if (far > 0.25) {
-      const stride = Math.min((m.stride || 1.15) * clamp(0.75 + top / 9, 0.75, 2.6), more ? d : far);
-      c.hopD = clamp(0.24 - top * 0.004, 0.15, 0.26) * (m.stride > 1.5 ? 1.35 : 1);
-      c.hopT = c.hopD;
-      c.fx = c.x;
-      c.fz = c.z;
-      let tx = c.x + (dx / d) * stride;
-      let tz = c.z + (dz / d) * stride;
-      // step around trees, rocks and signs
-      const g = this.world.ground(tx, tz);
-      if (g?.isl)
-        for (const [sx, sz, r] of g.isl.solids) {
-          const ex = g.lx - sx;
-          const ez = g.lz - sz;
-          const q = Math.hypot(ex, ez);
-          const R = r + 0.45;
-          if (q < R) {
-            tx += (ex / (q || 1)) * (R - q) - (ez / (q || 1)) * 0.3;
-            tz += (ez / (q || 1)) * (R - q) + (ex / (q || 1)) * 0.3;
-          }
-        }
-      c.tx = tx;
-      c.tz = tz;
-      c.hopH = (m.hop ?? 0.35) * clamp(stride / 1.2, 0.45, 1.3);
-      const face = Math.atan2(dx, dz) + (m.side ? Math.PI / 2 : 0);
-      c.aim = face;
-      c.move = 1;
-      const land = this.world.ground(tx, tz);
-      if (!land) {
-        const q = this.puffs[this.pi++ % this.puffs.length];
-        q.t = 0;
-        q.y = -0.05;
-        q.m.position.set(tx, 0, tz);
-      }
     } else {
-      c.move = damp(c.move, 0, 10, dt);
-      c.arc = 0;
-      if (this.ctx.pointer.seen && far < 0.3) c.aim = m.side ? 0.3 : -0.32; // look at the viewer
+      const w = this.next(c, to);
+      const dx = w.x - c.x;
+      const dz = w.z - c.z;
+      const d = Math.hypot(dx, dz);
+      const far = w.far - gap;
+      if (far > 0.25 && d > 0.05) {
+        const top = clamp(far * 3.4, 0, 19);
+        if (w.hop) {
+          // from stone to stone, always a whole hop
+          this.move(c, ...w.hop);
+          this.leap(c, w.x, w.z, clamp(d / (6 + top * 0.7), 0.17, 0.34), (m.hop ?? 0.35) * 0.6 + d * 0.22);
+        } else {
+          const stride = Math.min((m.stride || 1.15) * clamp(0.75 + top / 9, 0.75, 2.6), w.last ? Math.min(d, far) : d);
+          this.leap(
+            c, c.x + (dx / d) * stride, c.z + (dz / d) * stride,
+            clamp(0.24 - top * 0.004, 0.15, 0.26) * (m.stride > 1.5 ? 1.35 : 1),
+            (m.hop ?? 0.35) * clamp(stride / 1.2, 0.45, 1.3)
+          );
+        }
+      } else {
+        c.move = c.move < 0.02 ? 0 : damp(c.move, 0, 12, dt);
+        c.arc = 0;
+        c.rest += dt;
+        if (this.ctx.pointer.seen) c.aim = m.side ? 0.3 : -0.32; // look at the viewer
+        if (c.rest > 0.35) this.spread(c, to, gap);
+      }
     }
     if (c.aim !== undefined) c.a += turn(c.a, c.aim) * (1 - Math.exp(-14 * dt));
+  }
+
+  /** One hop to a point, taking t seconds. */
+  leap(c, x, z, t, h) {
+    c.fx = c.x;
+    c.fz = c.z;
+    c.tx = x;
+    c.tz = z;
+    c.hopT = c.hopD = t;
+    c.hopH = h;
+    c.move = 1;
+    c.rest = 0;
+    c.aim = Math.atan2(x - c.x, z - c.z) + (c.m.side ? Math.PI / 2 : 0);
+  }
+
+  /** Resting on somebody's toes? Then hop aside. */
+  spread(c, to, gap) {
+    if (c.s >= 0 || c.sit > 0.1) return;
+    const mine = this.line.indexOf(c);
+    const near = (x, z) => this.line.some((o, j) => o !== c && !o.m.fly && Math.hypot((o.hopT > 0 ? o.tx : o.x) - x, (o.hopT > 0 ? o.tz : o.z) - z) < 0.85 && (j < mine || x !== c.x));
+    if (!near(c.x, c.z)) return;
+    c.rest = 0;
+    const isl = this.world.islands[c.k];
+    const o = isl.group.position;
+    for (let n = 0; n < 8; n++) {
+      const a = c.seed + n * 2.36;
+      const x = c.x + Math.sin(a) * 0.95;
+      const z = c.z + Math.cos(a) * 0.95;
+      if (near(x, z) || Math.hypot(to.x - x, to.z - z) > gap + 0.24 || !isl.walk.clear(c.x - o.x, c.z - o.z, x - o.x, z - o.z)) continue;
+      this.leap(c, x, z, 0.24, (c.m.hop ?? 0.35) * 0.6);
+      return;
+    }
+  }
+
+  /** The same for those that fly: they keep to the paths too, but without touching down. */
+  glide(c, to, gap, dt) {
+    const w = (c.way ??= {});
+    if (c.hopT > 0) {
+      // called to the fire: down onto the log
+      c.hopT -= dt;
+      const t = clamp(1 - c.hopT / c.hopD);
+      c.x = lerp(c.fx, c.tx, t);
+      c.z = lerp(c.fz, c.tz, t);
+      c.arc = Math.sin(t * Math.PI) * c.hopH;
+      return;
+    }
+    c.arc = 0;
+    let d = Math.hypot(w.x - c.x, w.z - c.z);
+    if (!(w.t > 0) || (d < 0.1 && !w.last)) {
+      if (w.hop && d < 0.1) this.move(c, ...w.hop);
+      Object.assign(w, this.next(c, to), { t: 0.12 });
+      d = Math.hypot(w.x - c.x, w.z - c.z);
+      w.rest = w.far - d;
+    }
+    w.t -= dt;
+    const far = d + w.rest - gap;
+    const top = clamp(far * 3.4, 0, 17);
+    const k = far > 0.02 ? Math.min(top, (w.last ? Math.min(d, far) : d) / dt) : 0;
+    c.move = damp(c.move, clamp(k / 5), 7, dt);
+    if (d > 0.001 && k > 0) {
+      c.x += ((w.x - c.x) / d) * k * dt;
+      c.z += ((w.z - c.z) / d) * k * dt;
+      if (k > 0.4) c.a += turn(c.a, Math.atan2(w.x - c.x, w.z - c.z)) * (1 - Math.exp(-9 * dt));
+    }
   }
 
   land(c, j) {
@@ -625,39 +718,17 @@ export class Creatures {
     this.toast(c, dt, time);
   }
 }
-const _t = new THREE.Vector3();
-const _w = new THREE.Vector3();
-
-const EDGE = 0.6; // creatures keep this far from text
-const TALL = 1; // and further in front of it, where they would hide its lower lines
 const CALL = 3.6; // seconds the penguin spends calling everyone
 const EAT = 13; // seconds until a marshmallow is done
 
-const inside = (x, z, r) => x > r[0] + 0.02 && x < r[2] - 0.02 && z > r[1] + 0.02 && z < r[3] - 0.02;
-/** Does the straight line between two points lead across a rectangle? */
-function crosses(ax, az, bx, bz, r) {
-  let t0 = 0;
-  let t1 = 1;
-  for (const [a, d, lo, hi] of [[ax, bx - ax, r[0] + 0.03, r[2] - 0.03], [az, bz - az, r[1] + 0.03, r[3] - 0.03]]) {
-    if (Math.abs(d) < 1e-6) {
-      if (a <= lo || a >= hi) return false;
-      continue;
-    }
-    const p = (lo - a) / d;
-    const q = (hi - a) / d;
-    t0 = Math.max(t0, Math.min(p, q));
-    t1 = Math.min(t1, Math.max(p, q));
-  }
-  return t0 < t1;
-}
-/** The point on a rectangle's edge next to p, on the side where `from` is. */
-function beside(r, p, from, out) {
-  const s = [r[0] - from.x, from.x - r[2], r[1] - from.z, from.z - r[3]];
-  const k = s.indexOf(Math.max(...s));
-  const x = clamp(p.x, r[0], r[2]);
-  const z = clamp(p.z, r[1], r[3]);
-  return out.set(k === 0 ? r[0] : k === 1 ? r[2] : x, 0, k === 2 ? r[1] : k === 3 ? r[3] : z);
-}
+// places in the order of the way down the page: islands and the stones between them
+const order = (p) => p.k * 100 + p.s + 1;
+const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const steady = (s) => s.t - s.wait > 0.8; // a stone that has come to rest
+const _next = {};
+const _route = {};
+/** Where each one in line is about to land. */
+const _to = { all: [], set(j, k, s, x, z) { return Object.assign((this.all[j] ??= {}), { k, s, x, z }); } };
 
 let rod;
 let mallows;

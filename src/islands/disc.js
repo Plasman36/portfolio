@@ -20,7 +20,7 @@ export function* build(ctx, index) {
   const P = ctx.stage.portrait;
   const L = P
     ? { rx: 11.4, rz: 15.4, title: [-6.7, -12.6], printer: [0.6, -2.0], table: [-5.4, 5.2], jig: [4.6, 5.4], test: [-0.6, 11.4], entry: [0, -15], exit: [3, 15] }
-    : { rx: 16.4, rz: 9.9, title: [-13.5, -6.3], printer: [6.5, -1.2], table: [13.0, -3.0], jig: [3.6, 6.2], test: [11.8, 4.4], entry: [2.5, -9.8], exit: [-1.5, 9.8] };
+    : { rx: 16.4, rz: 9.9, title: [-13.5, -6.3], printer: [6.5, -1.2], table: [13.0, -3.0], jig: [3.6, 6.2], test: [11.8, 4.4], entry: [2.5, -9.8], exit: [1.0, 9.9] };
   isl.def = {
     id: 'disc',
     focus: P ? [0, 0] : [0, 0.2],

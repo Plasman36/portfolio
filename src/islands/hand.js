@@ -87,7 +87,7 @@ export function* build(ctx, index) {
   const used = [[...L.hand, 4.8], [...L.joint, 2.8], [...L.mcu, 3.7], [...L.vr, 2.8]];
   const free = (x, z) =>
     inside(x, z) && inside(x + 1, z + 1) && inside(x - 1, z - 1) && used.every(([a, b, r]) => Math.hypot(x - a, z - b) > r) && holes.every(([a, b]) => Math.hypot(x - a, z - b) > 1.6) &&
-    traces.every((t) => polyDist(t, x, z) > 0.7) && !(z > L.title[1] - 1.4 && z < L.title[1] + 4.6 && x > L.title[0] - 1 && x < L.title[0] + 12.6) && !(z > L.rz - 2.2 && x > 4) &&
+    traces.every((t) => polyDist(t, x, z) > 0.7) && !(z > L.title[1] - 1.4 && z < L.title[1] + 4.6 && x > L.title[0] - 1 && x < L.title[0] + 12.6) && !(z > L.rz - 2.2 && x > 4) && !(P && z < L.title[1]) &&
     !(Math.abs(x - (P ? 6.6 : 1.4)) < 2.4 && Math.abs(z - (P ? -12.6 : -7.4)) < 1);
   const set = [];
   yield;

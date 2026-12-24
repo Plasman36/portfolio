@@ -117,6 +117,7 @@ export function* build(ctx, index) {
   });
   isl.fill({ deep: 0x2aa7c9, shallow: 0x74dde0, light: 0xe2fdff, foam: 0xffffff });
   yield isl; // the ground and its place in the chain are known; the rest can wait
+  if (P) for (const p of [[-8.7, -15.9], [-4.4, -17.2], [-2.2, -17.8]]) isl.floor(...p, 1.5); // a way round the title
 
   title(isl, ['Experience'], { x: L.title[0], z: L.title[1], s: P ? 0.118 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xf0568c, tilt: -0.24, tall: 1.2, delay: 0.1 });
 

@@ -12,6 +12,9 @@ export const RISE = Math.cos(PITCH);
 const REACH = { up: 10.5, down: 10.5 };
 const BOX = [21, 17];
 
+// points all over a stepping stone, with a little air around it
+const STONE = [-1, -0.5, 0, 0.5, 1].flatMap((x) => [-1, -0.5, 0, 0.5, 1].map((z) => [x, z]));
+
 /** Lays the islands out in a chain, moves the view along it, and links them with stepping stones. */
 export class World {
   constructor(ctx, islands) {
@@ -19,7 +22,8 @@ export class World {
     this.islands = islands;
     this.stops = []; // where the view rests: { k: island, at: [x, z], v: distance down the page }
     this.steps = [];
-    this.paths = []; // stepping stones, one batch per gap
+    this.trail = []; // the same stones, in order for each gap
+    this.paths = []; // and one batch per gap to draw them
     this.buildClouds();
   }
 
@@ -81,6 +85,7 @@ export class World {
   placeSteps() {
     for (const p of this.paths) p.dispose();
     this.steps = [];
+    this.trail = [];
     this.paths = [];
     for (let k = 0; k < this.islands.length - 1; k++) {
       const a = this.islands[k];
@@ -88,21 +93,20 @@ export class World {
       const p = [a.def.exit[0] + a.group.position.x, a.def.exit[1] + a.group.position.z];
       const q = [b.def.entry[0] + b.group.position.x, b.def.entry[1] + b.group.position.z];
       const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const n = Math.max(1, Math.min(16, Math.round(len / 2.1) - 1));
+      const n = Math.max(1, Math.round(len / 2.1) - 1);
       const root = new THREE.Group();
       const shapes = (b.stones ??= [0, 1, 2].map((s) => new Shape(b.def.step(s), { s: 0.25, jitter: 0.06, iso: true })));
       for (let i = 1; i <= n; i++) {
-        const t = i / (n + 1);
-        const side = Math.sin(t * Math.PI) * 1.3 * (k % 2 ? 1 : -1);
-        const x = lerp(p[0], q[0], t) + side + (hash(i, k, 4) - 0.5) * 0.5;
-        const z = lerp(p[1], q[1], t);
         const mesh = new Part(shapes[i % 3]);
-        mesh.position.set(x, -40, z);
+        mesh.position.y = -40;
         mesh.rotation.y = (hash(i, k, 6) - 0.5) * 0.4;
         mesh.visible = false;
         root.add(mesh);
-        this.steps.push({ mesh, x, z, k, i, t: -1, k2: new Spring(0, 160, 8), seed: hash(i, k) * 9 });
+        // stones that were up already stay up
+        this.steps.push({ mesh, x: 0, z: 0, k, i, wait: i * Math.min(0.09, 1.3 / n), t: b.state === 'down' ? -1 : 9, k2: new Spring(0, 160, 8), seed: hash(i, k) * 9 });
       }
+      this.trail.push(this.steps.filter((s) => s.k === k));
+      if (b.state !== 'down') this.lay(k);
       const path = new Batch(this.ctx.stage, root);
       path.mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       path.reach = Math.abs(p[1] - q[1]) / 2 + 4;
@@ -172,8 +176,8 @@ export class World {
     for (const s of this.steps) {
       if (s.t < 0) continue;
       s.t += dt;
-      const k = clamp((s.t - s.i * 0.09) / 0.8);
-      s.mesh.visible = s.t > s.i * 0.09;
+      const k = clamp((s.t - s.wait) / 0.8);
+      s.mesh.visible = s.t > s.wait;
       const rise = -30 * Math.pow(1 - k, 3);
       s.k2.to = 0;
       s.mesh.position.y = rise + s.k2.step(dt) + Math.sin(time * 1.1 + s.seed) * 0.09 - 0.1;
@@ -195,7 +199,37 @@ export class World {
     }
   }
 
+  /** Spread the stones of a path evenly between the edges of the two islands it joins. */
+  lay(k) {
+    const [a, b] = [this.islands[k], this.islands[k + 1]];
+    const at = (isl, [x, z]) => [x + isl.group.position.x, z + isl.group.position.z];
+    const p = at(a, a.def.exit);
+    const q = at(b, b.def.entry);
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const dir = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+    const free = (isl, x, z) => STONE.every(([i, j]) => isl.heightAt(x + i - isl.group.position.x, z + j - isl.group.position.z) === null);
+    let d = 0;
+    let e = len;
+    while (d < len / 2 && !free(a, p[0] + dir[0] * d, p[1] + dir[1] * d)) d += 0.2;
+    while (e > len / 2 && !free(b, p[0] + dir[0] * e, p[1] + dir[1] * e)) e -= 0.2;
+    const trail = this.trail[k];
+    trail.forEach((s, i) => {
+      const t = trail.length > 1 ? i / (trail.length - 1) : 0.5;
+      const m = lerp(d, e, t);
+      const side = Math.sin(t * Math.PI) * (1.3 * (k % 2 ? 1 : -1) + (hash(i + 1, k, 4) - 0.5) * 0.5);
+      s.z = p[1] + dir[1] * m;
+      // a gentle curve, except where land juts out in its way
+      for (const c of [1, 0.5, 0, -0.5, -1]) {
+        s.x = p[0] + dir[0] * m + side * c;
+        if (free(a, s.x, s.z) && free(b, s.x, s.z)) break;
+      }
+      s.mesh.position.x = s.x;
+      s.mesh.position.z = s.z;
+    });
+  }
+
   raiseSteps(k) {
+    if (this.trail[k]?.[0]?.t < 0) this.lay(k);
     for (const s of this.steps) if (s.k === k && s.t < 0) s.t = this.ctx.reduced ? 9 : 0;
   }
 
