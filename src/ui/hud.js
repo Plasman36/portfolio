@@ -409,7 +409,11 @@ export class Hud {
       }
     }
     if (!all.length) return;
-    const floor = this.bar.offsetTop;
+    // the bar lies along the bottom, or stands on the right on a phone held sideways
+    const { bar } = this;
+    const upright = bar.offsetHeight > bar.offsetWidth;
+    const floor = upright ? stage.height + 4 : bar.offsetTop;
+    const edge = upright ? bar.offsetLeft : stage.width;
     for (const o of all) {
       o.w = o.it.node.offsetWidth;
       o.h = o.it.node.offsetHeight;
@@ -422,7 +426,7 @@ export class Hud {
       const rest = stage.height / 2 + (f[0] * stage.upv.x + f[1] * stage.upv.z) * k;
       const over = Math.max(0, rest + y + h + 20 - floor);
       o.y = y - over;
-      const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + w + 14 - stage.width;
+      const side = stage.width / 2 - (f[0] * stage.right.x + f[1] * stage.right.z) * k + x + w + 14 - edge;
       o.x = x - Math.max(0, side);
     }
     // from the bottom up, each one makes room for those below it

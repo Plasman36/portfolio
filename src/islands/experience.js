@@ -53,7 +53,7 @@ const TALL = {
   rivers: [],
   bridge: [6.4, -10.8],
   path: [],
-  trees: [[9.4, -14.4], [-9.8, -11.6], [9.9, 14.2], [-9.6, 15.6], [9.9, -6.8]],
+  trees: [[10.6, -13.2], [-9.8, -11.6], [9.9, 14.2], [-9.6, 15.6], [9.9, -6.8]],
   stones: [[-9.6, -3.6], [9.8, 5.0]],
   lamps: [[-9.9, 7.6]],
   entry: [0, -18.6],
@@ -121,7 +121,7 @@ export function* build(ctx, index) {
   yield isl; // the ground and its place in the chain are known; the rest can wait
   if (P) for (const p of [[-8.7, -15.9], [-4.4, -17.2], [-2.2, -17.8]]) isl.floor(...p, 1.5); // a way round the title
 
-  title(isl, ['Experience'], { x: L.title[0], z: L.title[1], s: P ? 0.118 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xf0568c, tilt: -0.24, tall: 1.2, delay: 0.1 });
+  title(isl, ['Experience'], { x: L.title[0], z: L.title[1], s: P ? 0.112 : 0.142, depth: 5, face: glow(0xffffff, 3), side: 0xf0568c, tilt: -0.24, tall: 1.2, delay: 0.1 });
 
   const makers = [pharmacy, dojang, toyshop, team];
   L.stops.forEach(([x, z], i) => stop(isl, ctx, x, z, i, makers[i], { K: P ? 1 : 1.3, float: P || i !== 2 }));

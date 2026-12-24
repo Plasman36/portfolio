@@ -231,7 +231,7 @@ function jig(isl, ctx, x, z) {
   isl.stand(glove, x + 2.6, z + 0.6, { y: 1.9, ry: -0.35, pop: 0.65 });
   let k = 0;
   let snap = false;
-  const h = isl.hot({ obj: glove, free: true, part: 2, label: 'High-temperature jig', box: [x, 0, z, 4.6, 2.6, 2.6], onEnter: () => ctx.audio.steam(0.5), onClick: () => (ctx.audio.clang(1), sparks(16)) });
+  const h = isl.hot({ obj: glove, free: true, part: 2, label: 'Jig', box: [x, 0, z, 4.6, 2.6, 2.6], onEnter: () => ctx.audio.steam(0.5), onClick: () => (ctx.audio.clang(1), sparks(16)) });
   const sparks = (n) => ctx.burst(isl, x, 9 * S, z + 0.2, n, [0xffe07a, 0xffffff, HOT], { speed: 3.4, up: 4.4, size: 0.1, g: 12, life: 0.8 });
   h.tick = (dt, t) => {
     // reach in, turn the clamp, let go

@@ -266,7 +266,7 @@ export const ISLANDS = [
         meta: 'GMTK Game Jam 2026, team of five',
         stat: 'Top 2%',
         unit: 'for audio',
-        body: 'A roguelike deckbuilder based on the card game Speed. Also top 4% for enjoyment, out of over 10,000 entries.',
+        body: 'A roguelike deckbuilder based on the card game Speed. It also placed in the top 4% for enjoyment, out of over 10,000 entries.',
         link: { text: 'Play on itch.io', href: 'https://plasman3050.itch.io/gradient-descent' },
         scene: 'gradient',
       },

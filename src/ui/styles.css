@@ -249,6 +249,7 @@ html:not(.is-ready) #bar { transform: translateY(110px); }
   .panel { width: calc(var(--w, 28em) * 1.45); padding: 0.75em 0.95em 0.85em; }
   .panel--card { width: calc(var(--w, 14em) * 1.12); padding: 0.55em 0.7em 0.65em; }
   .panel--card .btn { margin-top: 0.6em; min-height: 2.6em; padding-inline: 0.7em; }
+  .panel .btn { margin-top: 0.6em; margin-bottom: 0.4em; min-height: 2.6em; }
   .panel__meta { display: none; }
   .tabs { margin-block: 0.8em; }
   .chip { min-height: 2.5em; }
@@ -257,8 +258,11 @@ html:not(.is-ready) #bar { transform: translateY(110px); }
   .row { padding-block: 0.4em; }
 
   .top { top: 10px; left: 14px; right: 14px; }
-  #bar { bottom: 10px; gap: 3px; padding: 3px 4px; }
-  .slot, .slot__pic { width: 34px; min-width: 0; height: 34px; }
+  /* the bar stands on the right, so the panels can use the full height */
+  #bar { --s: min(34px, calc((100dvh - 100px) / 9)); left: auto; right: max(10px, env(safe-area-inset-right)); bottom: 12px; translate: none; flex-direction: column; gap: 2px; padding: 4px 3px; }
+  html:not(.is-ready) #bar { transform: translateX(110px); }
+  .slot, .slot__pic { width: var(--s); min-width: 0; height: var(--s); }
+  .slot:hover, .slot:focus-visible { transform: translateX(-4px); }
   .slot__name { display: none; }
 }
 

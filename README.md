@@ -1,6 +1,6 @@
 # Joshua Cai: portfolio islands
 
-A 3D portfolio made of nine floating islands, seen from above at a fixed angle. Scrolling flies from one to the next, and each island rises from below the screen in chunks as you reach it. Every island has its own theme and its own small creature, which joins the group following the mouse. On the last island they all sit down around a campfire instead. Text lies flat on the ground, and the creatures walk around it.
+A 3D portfolio made of nine floating islands, seen from above at a fixed angle. Scrolling flies from one to the next, and each island rises from below the screen in chunks as you reach it. Every island has its own theme and its own small creature, which joins the group following the mouse. The creatures stay on solid ground: they get as close to the mouse as the island allows, and cross to the next island over the stepping stones. On the last island they all sit down around a campfire instead. Text lies flat on the ground, and the creatures walk around it.
 
 | Island | Theme | Creature |
 | --- | --- | --- |
@@ -59,6 +59,7 @@ All text lives in `src/content.js`.
 | `src/world/` | Island terrain and fly-in, creatures, carousel, particles |
 | `src/core/` | Renderer, shaders and camera, scroll, pointer, audio |
 | `src/ui/` | Text panels, island bar, resume and their styles |
+| `tools/font.mjs` | Makes Blocks, the site's own pixel font, from the same letters as the 3D titles. Run `node tools/font.mjs` after changing one |
 
 ## How it stays fast
 
